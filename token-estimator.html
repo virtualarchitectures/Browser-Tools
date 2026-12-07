@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Token Estimator</title>
+    <style>
+      /* =========================
+         CSS Styles
+         ========================= */
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          Arial, sans-serif;
+        line-height: 1.6;
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 20px;
+        color: #24292e;
+        background: #ffffff;
+      }
+      h1 {
+        border-bottom: 1px solid #eaecef;
+        padding-bottom: 0.3em;
+        margin-top: 0;
+        font-size: 32px;
+        font-weight: 600;
+      }
+      .back-link {
+        display: inline-block;
+        margin-bottom: 16px;
+        color: #0366d6;
+        text-decoration: none;
+        font-size: 14px;
+      }
+      .back-link:hover {
+        text-decoration: underline;
+      }
+      h2 {
+        font-size: 18px;
+        margin: 32px 0 12px;
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border: 1px solid #e1e4e8;
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #f6f8fa;
+      }
+      .note {
+        font-size: 13px;
+        color: #586069;
+      }
+      textarea {
+        width: 100%;
+        min-height: 240px;
+        padding: 12px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 13px;
+        resize: vertical;
+      }
+      textarea.dragover {
+        border: 2px dashed #0366d6;
+        background: #f6f8fa;
+      }
+      .btn {
+        background: #fafbfc;
+        color: #24292e;
+        padding: 8px 12px;
+        border-radius: 6px;
+        border: 1px solid rgba(27, 31, 35, 0.15);
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 20px;
+        font-family: inherit;
+      }
+      .btn:hover {
+        background: #f3f4f6;
+      }
+      .btn.primary {
+        background: #0366d6;
+        color: #fff;
+      }
+      .btn.primary:hover {
+        background: #0256c5;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 8px 0;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 12px;
+        margin-top: 16px;
+      }
+      .stat {
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        background: #f6f8fa;
+        padding: 12px;
+      }
+      .stat-value {
+        font-size: 24px;
+        font-weight: 600;
+      }
+      .stat-label {
+        font-size: 12px;
+        color: #586069;
+      }
+      #message {
+        font-size: 14px;
+        color: #b31d28;
+        min-height: 1.6em;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- =========================
+         HTML Structure
+         ========================= -->
+    <a href="index.html" class="back-link">← Back to Browser Tools</a>
+    <h1>Token Estimator</h1>
+    <p>
+      Count the tokens, characters, words and lines in a prompt or document. Your
+      text stays in your browser.
+    </p>
+
+    <textarea
+      id="input"
+      aria-label="Text to count"
+      placeholder="Paste text here, or drop text files onto this box..."
+    ></textarea>
+    <div class="actions">
+      <button class="btn primary" id="open-btn">Open files</button>
+      <button class="btn" id="clear-btn">Clear</button>
+      <input type="file" id="file-input" multiple hidden />
+    </div>
+    <div id="message" role="status"></div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-value" id="s-o200k_base">0</div>
+        <div class="stat-label">Tokens (o200k_base)</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="s-cl100k_base">0</div>
+        <div class="stat-label">Tokens (cl100k_base)</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="s-chars">0</div>
+        <div class="stat-label">Characters</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="s-words">0</div>
+        <div class="stat-label">Words</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="s-lines">0</div>
+        <div class="stat-label">Lines</div>
+      </div>
+    </div>
+    <h2>Models covered</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tokenizer</th>
+            <th>OpenAI models</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>o200k_base</td>
+            <td>GPT-5, GPT-4.5, GPT-4.1, GPT-4o, o4-mini, o3, o1</td>
+          </tr>
+          <tr>
+            <td>cl100k_base</td>
+            <td>
+              GPT-4, GPT-3.5 Turbo, text-embedding-3-small,
+              text-embedding-3-large, text-embedding-ada-002
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">
+      Model list taken from OpenAI's
+      <a
+        href="https://github.com/openai/tiktoken/blob/main/tiktoken/model.py"
+        target="_blank"
+        rel="noopener"
+        >tiktoken library</a
+      >
+      in December 2026. Other models may split text differently, so these counts
+      do not apply to them. Counts cover the text only, not the extra tokens an
+      API adds around each message.
+    </p>
+
+    <!-- gpt-tokenizer: OpenAI token counts. A BPE tokenizer needs a large
+         vocabulary table, so it is not practical to inline. -->
+    <script src="https://cdn.jsdelivr.net/npm/gpt-tokenizer@2.9.0/dist/o200k_base.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gpt-tokenizer@2.9.0/dist/cl100k_base.js"></script>
+    <script>
+      /* =========================
+         JavaScript
+         ========================= */
+
+      // State
+      const MAX_FILE_BYTES = 5 * 1024 * 1024;
+      const ENCODINGS = ["o200k_base", "cl100k_base"];
+      const $ = (id) => document.getElementById(id);
+      let timer;
+
+      // Utility functions
+      const format = (n) => n.toLocaleString("en-GB");
+
+      function countTokens(tokenizer, text) {
+        // Treat strings such as <|endoftext|> as ordinary text
+        return tokenizer.encode(text, { disallowedSpecial: new Set() }).length;
+      }
+
+      // Rendering
+      function update() {
+        const text = $("input").value;
+        // A final newline ends the last line rather than starting another
+        const lines = text ? text.replace(/\n$/, "").split("\n").length : 0;
+
+        $("s-chars").textContent = format([...text].length);
+        $("s-words").textContent = format((text.match(/\S+/g) || []).length);
+        $("s-lines").textContent = format(lines);
+
+        ENCODINGS.forEach((name) => {
+          const tokenizer = window[`GPTTokenizer_${name}`];
+          if (tokenizer) {
+            $(`s-${name}`).textContent = format(countTokens(tokenizer, text));
+          } else {
+            $(`s-${name}`).textContent = "n/a";
+            $("message").textContent =
+              "A tokenizer could not be loaded. Check your connection and reload.";
+          }
+        });
+      }
+
+      // File handling
+      async function loadFiles(files) {
+        if (!files.length) return;
+        const texts = [];
+        const skipped = [];
+        for (const file of files) {
+          try {
+            if (file.size > MAX_FILE_BYTES) {
+              skipped.push(`${file.name} (over 5 MB)`);
+              continue;
+            }
+            const text = await file.text();
+            // A null byte means this is not a plain text file
+            if (text.includes("\0")) {
+              skipped.push(`${file.name} (not a text file)`);
+              continue;
+            }
+            texts.push(text);
+          } catch (error) {
+            console.error("Error:", error);
+            skipped.push(`${file.name} (could not be read)`);
+          }
+        }
+        if (texts.length) $("input").value = texts.join("\n\n");
+        $("message").textContent = skipped.length
+          ? "Skipped: " + skipped.join(", ")
+          : "";
+        update();
+      }
+
+      // Event handlers
+      $("input").addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(update, 200);
+      });
+      $("open-btn").addEventListener("click", () => $("file-input").click());
+      $("file-input").addEventListener("change", (e) => {
+        loadFiles([...e.target.files]);
+        e.target.value = "";
+      });
+      $("clear-btn").addEventListener("click", () => {
+        $("input").value = "";
+        $("message").textContent = "";
+        update();
+      });
+      $("input").addEventListener("dragover", (e) => {
+        e.preventDefault();
+        $("input").classList.add("dragover");
+      });
+      $("input").addEventListener("dragleave", () =>
+        $("input").classList.remove("dragover"),
+      );
+      $("input").addEventListener("drop", (e) => {
+        $("input").classList.remove("dragover");
+        // Leave dragged text selections to the browser's default handling
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        loadFiles([...e.dataTransfer.files]);
+      });
+
+      // Initialization
+      update();
+    </script>
+  </body>
+</html>

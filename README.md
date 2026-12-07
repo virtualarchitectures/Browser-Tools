@@ -121,6 +121,7 @@ Navigate to [https://virtualarchitectures.github.io/Browser-Tools/](https://virt
 - **[Text Chunking](text-chunking.html)** — split text documents into manageable chunks using multiple strategies (character count, word count, sentence-based, paragraph-based, recursive split, sliding window) with configurable overlap and export to CSV
 - **[Text Diff](text-diff.html)** — compare two text blocks and highlight added and removed content
 - **[Text Tools](text-tools.html)** — text manipulation toolkit with case transformation, sorting, whitespace cleaning, encoding/decoding (Base64, URL), find & replace, and text tokenization
+- **[Token Estimator](token-estimator.html)** — count tokens, characters, words, and lines in prompts and documents. Dependencies: `gpt-tokenizer`
 
 ### Unit Conversion
 
