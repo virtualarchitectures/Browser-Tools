@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Timeline Builder</title>
+    <style>
+      /* =========================
+         CSS Styles
+         ========================= */
+
+      /* Reset and base styles */
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          Arial, sans-serif;
+        line-height: 1.6;
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 20px;
+        color: #24292e;
+        background: #ffffff;
+      }
+      h1 {
+        border-bottom: 1px solid #eaecef;
+        padding-bottom: 0.3em;
+        margin-top: 0;
+        font-size: 32px;
+        font-weight: 600;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+
+      /* Components */
+      .back-link {
+        display: inline-block;
+        margin-bottom: 16px;
+        color: #0366d6;
+        text-decoration: none;
+        font-size: 14px;
+      }
+      .back-link:hover {
+        text-decoration: underline;
+      }
+      .instruction {
+        font-size: 13px;
+        color: #586069;
+        padding: 12px;
+        background: #f6f8fa;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+      }
+      .btn {
+        background: #fafbfc;
+        color: #24292e;
+        padding: 8px 12px;
+        border-radius: 6px;
+        border: 1px solid rgba(27, 31, 35, 0.15);
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 20px;
+        font-family: inherit;
+      }
+      .btn:hover {
+        background: #f3f4f6;
+      }
+      .btn.primary {
+        background: #0366d6;
+        color: #fff;
+      }
+      .btn.primary:hover {
+        background: #0256c5;
+      }
+      input[type="search"],
+      input[type="datetime-local"],
+      input[type="number"],
+      select {
+        padding: 6px 8px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        font-size: 14px;
+        font-family: inherit;
+        background: #fff;
+        color: #24292e;
+        max-width: 100%;
+      }
+      label {
+        font-size: 13px;
+        color: #586069;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        align-items: center;
+      }
+      .drop-zone {
+        padding: 24px;
+        border: 2px dashed #e1e4e8;
+        border-radius: 6px;
+        background: #f6f8fa;
+        text-align: center;
+      }
+      .drop-zone.dragging {
+        border-color: #0366d6;
+        background: #f1f8ff;
+      }
+      .source {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border: 1px solid #e1e4e8;
+        border-left-width: 5px;
+        border-radius: 6px;
+      }
+      .source-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        align-items: center;
+      }
+      .source-head label {
+        font-size: 14px;
+        font-weight: 600;
+        color: #24292e;
+        overflow-wrap: anywhere;
+        min-width: 0;
+      }
+      .source-status {
+        font-size: 13px;
+        color: #586069;
+        margin: 4px 0;
+      }
+      .source-status.failed {
+        color: #86181d;
+      }
+      .histogram {
+        display: flex;
+        align-items: flex-end;
+        gap: 1px;
+        height: 90px;
+        margin: 12px 0 2px;
+        border-bottom: 1px solid #e1e4e8;
+      }
+      .bar {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 100%;
+        display: flex;
+        flex-direction: column-reverse;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: pointer;
+      }
+      .bar:hover,
+      .bar:focus-visible {
+        background: #f1f8ff;
+      }
+      .axis {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #586069;
+      }
+      .day {
+        font-size: 15px;
+        margin: 18px 0 4px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #e1e4e8;
+      }
+      .event {
+        display: grid;
+        grid-template-columns: 86px 1fr;
+        gap: 10px;
+        padding: 6px 0 6px 8px;
+        border-left: 4px solid;
+        margin-bottom: 2px;
+        font-size: 14px;
+      }
+      .event-time {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      .event-meta {
+        font-size: 12px;
+        color: #586069;
+      }
+      .event-body {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .event summary {
+        cursor: pointer;
+        font-size: 12px;
+        color: #0366d6;
+      }
+      .event details p {
+        margin: 4px 0;
+        font-size: 13px;
+        color: #586069;
+        white-space: pre-wrap;
+      }
+      .error {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border: 1px solid #f9c5c5;
+        background: #ffeef0;
+        color: #86181d;
+        border-radius: 6px;
+        font-size: 13px;
+      }
+      @media (max-width: 480px) {
+        .event {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- =========================
+         HTML Structure
+         ========================= -->
+    <a href="index.html" class="back-link">← Back to Browser Tools</a>
+    <h1>Timeline Builder</h1>
+    <p class="instruction">
+      Merge timestamps from CSV files, logs and photos into one chronology. Files
+      are processed in your browser and are never uploaded or stored.
+    </p>
+
+    <div class="drop-zone" id="drop-zone">
+      <p>Drop CSV, TSV, log, text, JSON Lines or photo files here. Other files are placed by their last-modified time.</p>
+      <button type="button" class="btn primary" id="choose-files">Choose files</button>
+      <input type="file" id="file-input" multiple hidden />
+    </div>
+    <div class="error" id="error" role="alert" hidden></div>
+
+    <section id="sources-section" hidden>
+      <h2>Sources</h2>
+      <div id="source-list"></div>
+      <p><button type="button" class="btn" id="clear-all">Clear all</button></p>
+    </section>
+
+    <section id="timeline-section" hidden>
+      <h2>Timeline</h2>
+      <div class="row">
+        <input type="search" id="search" placeholder="Filter by text" aria-label="Filter by text" />
+        <label>From <input type="datetime-local" id="from" step="1" /></label>
+        <label>To <input type="datetime-local" id="to" step="1" /></label>
+        <label>Show times in
+          <select id="display-zone">
+            <option value="local">this computer's time zone</option>
+            <option value="utc">UTC</option>
+          </select>
+        </label>
+        <button type="button" class="btn" id="zoom-out" hidden>Zoom out</button>
+        <button type="button" class="btn" id="reset-filters">Reset filters</button>
+      </div>
+      <div class="histogram" id="histogram" aria-label="Events over time. Select a bar to zoom in to its events."></div>
+      <div class="axis"><span id="axis-start"></span><span id="axis-end"></span></div>
+      <p class="source-status" id="summary" role="status" aria-live="polite"></p>
+      <div class="row">
+        <button type="button" class="btn" data-export="csv">Download CSV</button>
+        <button type="button" class="btn" data-export="json">Download JSON</button>
+        <button type="button" class="btn" data-export="md">Download Markdown</button>
+      </div>
+      <div id="event-list"></div>
+      <p><button type="button" class="btn" id="show-more" hidden>Show more</button></p>
+    </section>
+
+    <!-- exif-js: reads the capture date and GPS position from JPEG photos -->
+    <script src="https://cdn.jsdelivr.net/npm/exif-js@2.3.0"></script>
+    <script>
+      /* =========================
+         JavaScript
+         ========================= */
+
+      // State variables
+      const state = { sources: [], visible: [], shown: 500, zooms: [], utc: false };
+      let nextId = 1;
+      const PAGE_SIZE = 500;
+      const COLOURS = ["#0366d6", "#d73a49", "#28a745", "#6f42c1", "#e36209", "#0b7285", "#b08800", "#d03592"];
+      const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+      // UTC offsets in minutes offered for times that do not state a zone
+      const OFFSETS = [-720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60,
+        0, 60, 120, 180, 210, 240, 270, 300, 330, 345, 360, 390, 420, 480, 540, 570, 600, 630, 660, 720, 780, 840];
+
+      const $ = (id) => document.getElementById(id);
+
+      /* ---------- Date parsing ---------- */
+
+      // Turns calendar parts into epoch milliseconds. offset is minutes east of
+      // UTC, or null for this computer's own time zone. Impossible dates give null.
+      function toEpoch(year, month, day, hour, minute, second, ms, offset) {
+        if (hour > 23 || minute > 59 || second > 60) return null;
+        const check = new Date(Date.UTC(year, month - 1, day));
+        if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) {
+          return null;
+        }
+        if (offset === null) return new Date(year, month - 1, day, hour, minute, second, ms).getTime();
+        return Date.UTC(year, month - 1, day, hour, minute, second, ms) - offset * 60000;
+      }
+
+      function parseOffset(zone) {
+        if (!zone) return null;
+        if (zone.toUpperCase() === "Z") return 0;
+        const digits = zone.slice(1).replace(":", "");
+        const minutes = Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2));
+        return zone[0] === "-" ? -minutes : minutes;
+      }
+
+      // Returns epoch milliseconds or null. There is deliberately no Date.parse
+      // fallback, which would read ordinary text such as "Item 5" as a date.
+      function parseDate(value, { monthFirst = false, offset = null } = {}) {
+        const text = String(value ?? "").trim();
+        let m;
+
+        // Unix time: seconds (10 digits, optional fraction) or milliseconds (13)
+        if (/^\d{10}(\.\d+)?$/.test(text)) return Math.round(Number(text) * 1000);
+        if (/^\d{13}$/.test(text)) return Number(text);
+
+        // ISO style, and EXIF style with colons in the date
+        m = text.match(
+          /^(\d{4})([-/:])(\d{1,2})\2(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(?: ?(Z|[+-]\d{2}:?\d{2}))?)?$/i
+        );
+        if (m) {
+          const ms = m[8] ? Math.floor(Number("0." + m[8]) * 1000) : 0;
+          const zone = parseOffset(m[9]);
+          return toEpoch(+m[1], +m[3], +m[4], +(m[5] || 0), +(m[6] || 0), +(m[7] || 0), ms, zone ?? offset);
+        }
+
+        // Day-first or month-first with slashes
+        m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,? (\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+        if (m) {
+          const [day, month] = monthFirst ? [+m[2], +m[1]] : [+m[1], +m[2]];
+          return toEpoch(+m[3], month, day, +(m[4] || 0), +(m[5] || 0), +(m[6] || 0), 0, offset);
+        }
+
+        // Web server access logs: 05/Mar/2026:14:30:00 +0000
+        m = text.match(/^(\d{2})\/([A-Za-z]{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2})(?: ([+-]\d{4}))?$/);
+        if (m) {
+          const month = MONTHS.indexOf(m[2].toLowerCase()) + 1;
+          return toEpoch(+m[3], month, +m[1], +m[4], +m[5], +m[6], 0, parseOffset(m[7]) ?? offset);
+        }
+        return null;
+      }
+
+      // Finds the first timestamp inside a log line (parseDate reads the match)
+      const LOG_TIMESTAMP =
+        /\d{4}[-/]\d{2}[-/]\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?: ?(?:Z\b|[+-]\d{2}:?\d{2}\b))?|\d{2}\/[A-Za-z]{3}\/\d{4}:\d{2}:\d{2}:\d{2}(?: [+-]\d{4})?|\d{1,2}\/\d{1,2}\/\d{4},? \d{1,2}:\d{2}(?::\d{2})?|^\d{10}(?:\.\d+)?\b|^\d{13}\b/;
+
+      // If any slash date only makes sense as month/day, assume the whole file is
+      function looksMonthFirst(values) {
+        let monthFirst = false;
+        for (const value of values) {
+          const m = String(value).trim().match(/^(\d{1,2})\/(\d{1,2})\/\d{4}/);
+          if (!m) continue;
+          if (+m[1] > 12) return false;
+          if (+m[2] > 12) monthFirst = true;
+        }
+        return monthFirst;
+      }
+
+      /* ---------- CSV parsing ---------- */
+
+      // Detect delimiter by counting candidates in the first line
+      function detectDelimiter(text) {
+        const first = text.split(/\r?\n/, 1)[0];
+        const counts = [",", "\t", ";"].map((d) => [d, first.split(d).length]);
+        counts.sort((x, y) => y[1] - x[1]);
+        return counts[0][0];
+      }
+
+      // RFC 4180 parser: handles quoted fields, escaped quotes and embedded newlines
+      function parseCsv(text, delimiter) {
+        const rows = [];
+        let row = [];
+        let field = "";
+        let inQuotes = false;
+        for (let i = 0; i < text.length; i++) {
+          const c = text[i];
+          if (inQuotes) {
+            if (c === '"') {
+              if (text[i + 1] === '"') {
+                field += '"';
+                i++;
+              } else {
+                inQuotes = false;
+              }
+            } else {
+              field += c;
+            }
+          } else if (c === '"') {
+            inQuotes = true;
+          } else if (c === delimiter) {
+            row.push(field);
+            field = "";
+          } else if (c === "\n" || c === "\r") {
+            if (c === "\r" && text[i + 1] === "\n") i++;
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = "";
+          } else {
+            field += c;
+          }
+        }
+        if (field !== "" || row.length) {
+          row.push(field);
+          rows.push(row);
+        }
+        return rows.filter((r) => !(r.length === 1 && r[0] === ""));
+      }
+
+      /* ---------- Loading sources ---------- */
+
+      function kindOf(file) {
+        if (/\.(csv|tsv)$/i.test(file.name)) return "csv";
+        if (/\.(log|txt|jsonl|ndjson)$/i.test(file.name)) return "log";
+        if (/\.(jpe?g)$/i.test(file.name)) return "photo";
+        return "other";
+      }
+
+      async function loadCsv(source) {
+        const text = (await source.file.text()).replace(/^﻿/, "");
+        const parsed = parseCsv(text, detectDelimiter(text));
+        if (parsed.length < 2) throw new Error("the file has no data rows");
+        source.headers = parsed[0];
+        source.rows = parsed.slice(1);
+
+        // Choose the column that parses most often; a date-like name breaks ties
+        const sample = source.rows.slice(0, 50);
+        let best = 0;
+        source.dateColumn = 0;
+        source.headers.forEach((header, i) => {
+          const hits = sample.filter((r) => parseDate(r[i]) !== null || parseDate(r[i], { monthFirst: true }) !== null).length;
+          const score = hits + (hits && /date|time|created|modified/i.test(header) ? 0.5 : 0);
+          if (score > best) {
+            best = score;
+            source.dateColumn = i;
+          }
+        });
+        const title = source.headers.findIndex((_, i) => i !== source.dateColumn && sample.some((r) => r[i]?.trim()));
+        source.titleColumn = title < 0 ? source.dateColumn : title;
+        source.monthFirst = looksMonthFirst(source.rows.map((r) => r[source.dateColumn] ?? ""));
+      }
+
+      async function loadLog(source) {
+        source.lines = (await source.file.text()).split("\n").map((l) => l.trim()).filter(Boolean);
+        source.monthFirst = looksMonthFirst(source.lines.map((l) => l.match(LOG_TIMESTAMP)?.[0] ?? ""));
+      }
+
+      async function loadPhoto(source) {
+        if (!window.EXIF) throw new Error("the EXIF library could not be loaded");
+        const tags = EXIF.readFromBinaryFile(await source.file.arrayBuffer()) || {};
+        source.exif = tags;
+      }
+
+      // Decimal degrees from EXIF degrees/minutes/seconds
+      function toDegrees(parts, reference) {
+        if (!parts || parts.length !== 3) return null;
+        const value = Number(parts[0]) + Number(parts[1]) / 60 + Number(parts[2]) / 3600;
+        if (!Number.isFinite(value)) return null;
+        return (reference === "S" || reference === "W" ? -value : value).toFixed(6);
+      }
+
+      // (Re)creates a source's events from its raw data and current settings
+      function buildEvents(source) {
+        const options = {
+          monthFirst: source.monthFirst,
+          offset: source.zone === "local" ? null : Number(source.zone),
+        };
+        const shift = source.shift * 60000;
+        const events = [];
+        let skipped = 0;
+        const add = (time, title, detail) => events.push({ source, time: time + shift, title, detail });
+
+        if (source.kind === "csv") {
+          for (const row of source.rows) {
+            const time = parseDate(row[source.dateColumn], options);
+            if (time === null) {
+              skipped++;
+              continue;
+            }
+            const detail = source.headers
+              .map((header, i) => (row[i]?.trim() ? `${header}: ${row[i].trim()}` : ""))
+              .filter(Boolean)
+              .join("\n");
+            add(time, row[source.titleColumn]?.trim() || "(no title)", detail);
+          }
+        } else if (source.kind === "log") {
+          for (const line of source.lines) {
+            const match = line.match(LOG_TIMESTAMP);
+            const time = match ? parseDate(match[0], options) : null;
+            if (time === null) {
+              skipped++;
+              continue;
+            }
+            const message = line.replace(match[0], "").replace(/\[\s*\]/g, "").replace(/\s+/g, " ").trim();
+            add(time, message.slice(0, 160) || "(no message)", line);
+          }
+        } else if (source.kind === "photo") {
+          const tags = source.exif;
+          const taken = parseDate(tags.DateTimeOriginal || tags.DateTime, options);
+          const lat = toDegrees(tags.GPSLatitude, tags.GPSLatitudeRef);
+          const lon = toDegrees(tags.GPSLongitude, tags.GPSLongitudeRef);
+          const detail = [
+            [tags.Make, tags.Model].filter(Boolean).join(" "),
+            lat && lon ? `GPS: ${lat}, ${lon}` : "",
+          ].filter(Boolean).join("\n");
+          if (taken !== null) add(taken, `Photo taken: ${source.name}`, detail);
+          else add(source.file.lastModified, `File modified (no capture date): ${source.name}`, detail);
+        } else {
+          add(source.file.lastModified, `File modified: ${source.name}`, `${source.size.toLocaleString()} bytes`);
+        }
+
+        source.events = events;
+        source.skipped = skipped;
+      }
+
+      async function addFiles(fileList) {
+        $("error").hidden = true;
+        const added = Array.from(fileList, (file) => ({
+          id: nextId,
+          colour: COLOURS[(nextId++ - 1) % COLOURS.length],
+          name: file.name,
+          size: file.size,
+          file,
+          kind: kindOf(file),
+          enabled: true,
+          monthFirst: false,
+          zone: "local",
+          shift: 0,
+          events: [],
+          skipped: 0,
+          loading: true,
+          error: "",
+        }));
+        state.sources.push(...added);
+        renderSources();
+
+        for (const source of added) {
+          try {
+            if (source.kind === "csv") await loadCsv(source);
+            else if (source.kind === "log") await loadLog(source);
+            else if (source.kind === "photo") await loadPhoto(source);
+            buildEvents(source);
+          } catch (error) {
+            console.warn(source.name, error);
+            source.error = `Could not load: ${error.message}`;
+          }
+          source.loading = false;
+          updateStatus(source);
+        }
+        renderSources();
+        refresh();
+      }
+
+      /* ---------- Rendering: sources ---------- */
+
+      function element(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      }
+
+      function labelled(text, control) {
+        const label = element("label", "", text + " ");
+        label.append(control);
+        return label;
+      }
+
+      function choice(options, selected, onChange) {
+        const select = element("select");
+        for (const [value, text] of options) select.add(new Option(text, value));
+        select.value = selected;
+        select.addEventListener("change", () => onChange(select.value));
+        return select;
+      }
+
+      function formatOffset(minutes) {
+        const sign = minutes < 0 ? "-" : "+";
+        const abs = Math.abs(minutes);
+        return `UTC${sign}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+      }
+
+      function updateStatus(source) {
+        const node = source.statusNode;
+        if (!node) return;
+        node.classList.toggle("failed", Boolean(source.error));
+        if (source.error) node.textContent = source.error;
+        else if (source.loading) node.textContent = "Loading...";
+        else {
+          const unit = source.kind === "csv" ? "rows" : "lines";
+          node.textContent =
+            `${source.events.length} event(s)` + (source.skipped ? `, ${source.skipped} ${unit} without a date skipped` : "");
+        }
+      }
+
+      // Applies a changed setting without redrawing the list, so focus is kept
+      function change(source, key, value) {
+        source[key] = value;
+        buildEvents(source);
+        updateStatus(source);
+        refresh();
+      }
+
+      function renderSources() {
+        const list = $("source-list");
+        list.replaceChildren();
+        $("sources-section").hidden = !state.sources.length;
+
+        for (const source of state.sources) {
+          const card = element("div", "source");
+          card.style.borderLeftColor = source.colour;
+
+          const head = element("div", "source-head");
+          const toggle = element("input");
+          toggle.type = "checkbox";
+          toggle.checked = source.enabled;
+          toggle.addEventListener("change", () => {
+            source.enabled = toggle.checked;
+            refresh();
+          });
+          const name = element("label");
+          name.append(toggle, " " + source.name);
+          const remove = element("button", "btn", "Remove");
+          remove.type = "button";
+          remove.addEventListener("click", () => {
+            state.sources = state.sources.filter((s) => s !== source);
+            renderSources();
+            refresh();
+          });
+          head.append(name, remove);
+
+          source.statusNode = element("div", "source-status");
+          updateStatus(source);
+          card.append(head, source.statusNode);
+
+          // Settings only appear once the file has been read successfully
+          if (!source.loading && !source.error) {
+            const controls = element("div", "row");
+            if (source.kind === "csv") {
+              const columns = source.headers.map((h, i) => [i, h || `Column ${i + 1}`]);
+              controls.append(
+                labelled("Date column", choice(columns, source.dateColumn, (v) => change(source, "dateColumn", Number(v)))),
+                labelled("Title column", choice(columns, source.titleColumn, (v) => change(source, "titleColumn", Number(v))))
+              );
+            }
+            if (source.kind === "csv" || source.kind === "log") {
+              const orders = [["day", "day/month/year"], ["month", "month/day/year"]];
+              controls.append(
+                labelled("Slash dates", choice(orders, source.monthFirst ? "month" : "day", (v) => change(source, "monthFirst", v === "month")))
+              );
+            }
+            if (source.kind !== "other") {
+              const zones = [["local", "this computer's zone"], ...OFFSETS.map((m) => [m, formatOffset(m)])];
+              controls.append(
+                labelled("Times without a zone are in", choice(zones, source.zone, (v) => change(source, "zone", v)))
+              );
+            }
+            const shift = element("input");
+            shift.type = "number";
+            shift.step = "any";
+            shift.value = source.shift;
+            shift.style.width = "90px";
+            shift.addEventListener("change", () => change(source, "shift", Number(shift.value) || 0));
+            controls.append(labelled("Clock correction (minutes)", shift));
+            card.append(controls);
+          }
+          list.append(card);
+        }
+      }
+
+      /* ---------- Rendering: timeline ---------- */
+
+      // Date and time strings in the chosen display zone
+      function parts(time) {
+        const utc = $("display-zone").value === "utc";
+        const date = new Date(time);
+        const get = (name) => date[(utc ? "getUTC" : "get") + name]();
+        const pad = (n) => String(n).padStart(2, "0");
+        return {
+          day: `${get("FullYear")}-${pad(get("Month") + 1)}-${pad(get("Date"))}`,
+          clock: `${pad(get("Hours"))}:${pad(get("Minutes"))}:${pad(get("Seconds"))}`,
+        };
+      }
+
+      function formatGap(ms) {
+        const minutes = Math.round(ms / 60000);
+        if (minutes < 1) return `${Math.round(ms / 1000)} s`;
+        if (minutes < 60) return `${minutes} min`;
+        if (minutes < 1440) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+        return `${Math.floor(minutes / 1440)} d ${Math.floor((minutes % 1440) / 60)} h`;
+      }
+
+      function allEvents() {
+        const events = [];
+        for (const source of state.sources) {
+          if (!source.enabled) continue;
+          for (const event of source.events) events.push(event);
+        }
+        return events.sort((a, b) => a.time - b.time);
+      }
+
+      // The From and To fields hold wall-clock time in the display zone
+      function toInput(time) {
+        const { day, clock } = parts(time);
+        return `${day}T${clock}`;
+      }
+
+      function fromInput(value, utc) {
+        return value ? new Date(utc ? value + "Z" : value).getTime() : null;
+      }
+
+      // Re-applies every filter and redraws the chart and list
+      function refresh() {
+        const text = $("search").value.trim().toLowerCase();
+        const from = fromInput($("from").value, state.utc);
+        const to = fromInput($("to").value, state.utc);
+        const matching = allEvents().filter(
+          (e) => !text || `${e.title}\n${e.detail}\n${e.source.name}`.toLowerCase().includes(text)
+        );
+        // "To" includes the whole of its final second
+        state.visible = matching.filter(
+          (e) => (from === null || e.time >= from) && (to === null || e.time < to + 1000)
+        );
+        state.shown = PAGE_SIZE;
+        $("timeline-section").hidden = !state.sources.length;
+        $("zoom-out").hidden = !state.zooms.length;
+        renderHistogram(state.visible);
+        renderEvents();
+      }
+
+      // The chart spans the filtered events, so each zoom reveals finer detail
+      function renderHistogram(events) {
+        const chart = $("histogram");
+        chart.replaceChildren();
+        $("axis-start").textContent = "";
+        $("axis-end").textContent = "";
+        if (!events.length) return;
+
+        const start = events[0].time;
+        const end = events[events.length - 1].time;
+        const count = start === end ? 1 : 60;
+        const width = (end - start) / count || 1;
+        const bins = Array.from({ length: count }, () => new Map());
+        const spans = []; // first and last event time in each bar
+        for (const event of events) {
+          const index = Math.min(count - 1, Math.floor((event.time - start) / width));
+          bins[index].set(event.source, (bins[index].get(event.source) || 0) + 1);
+          spans[index] ??= [event.time, event.time];
+          spans[index][1] = event.time;
+        }
+        const totals = bins.map((bin) => [...bin.values()].reduce((a, b) => a + b, 0));
+        const label = (time) => `${parts(time).day} ${parts(time).clock}`;
+        const peak = Math.max(...totals);
+
+        bins.forEach((bin, index) => {
+          if (!totals[index]) {
+            chart.append(element("span", "bar"));
+            return;
+          }
+          const [first, last] = spans[index];
+          const bar = element("button", "bar");
+          bar.type = "button";
+          const range = label(first) === label(last) ? label(first) : `${label(first)} to ${label(last)}`;
+          bar.title = `${range}: ${totals[index]} event(s)`;
+          bar.setAttribute("aria-label", bar.title);
+          for (const [source, n] of bin) {
+            const segment = element("span");
+            segment.style.cssText = `display:block;height:${Math.max(2, (n / peak) * 88)}px;background:${source.colour}`;
+            bar.append(segment);
+          }
+          bar.addEventListener("click", () => zoomTo(toInput(first), toInput(last)));
+          chart.append(bar);
+        });
+        $("axis-start").textContent = label(start);
+        $("axis-end").textContent = label(end);
+      }
+
+      function zoomTo(from, to) {
+        if ($("from").value === from && $("to").value === to) return;
+        state.zooms.push([$("from").value, $("to").value]);
+        $("from").value = from;
+        $("to").value = to;
+        refresh();
+      }
+
+      function resetFilters() {
+        state.zooms = [];
+        $("search").value = "";
+        $("from").value = "";
+        $("to").value = "";
+        refresh();
+      }
+
+      function renderEvents() {
+        const list = $("event-list");
+        list.replaceChildren();
+        const events = state.visible;
+        const count = Math.min(events.length, state.shown);
+
+        let day = "";
+        for (let i = 0; i < count; i++) {
+          const event = events[i];
+          const when = parts(event.time);
+          if (when.day !== day) {
+            day = when.day;
+            list.append(element("h3", "day", day));
+          }
+          const row = element("div", "event");
+          row.style.borderLeftColor = event.source.colour;
+          const body = element("div", "event-body");
+          const gap = i ? `  ·  ${formatGap(event.time - events[i - 1].time)} after previous` : "";
+          body.append(element("div", "", event.title), element("div", "event-meta", event.source.name + gap));
+          if (event.detail) {
+            const details = element("details");
+            details.append(element("summary", "", "Details"), element("p", "", event.detail));
+            body.append(details);
+          }
+          row.append(element("div", "event-time", when.clock), body);
+          list.append(row);
+        }
+
+        $("summary").textContent = events.length
+          ? `${events.length} event(s), ${parts(events[0].time).day} to ${parts(events[events.length - 1].time).day}` +
+            (events.length > count ? `. Showing the first ${count}.` : ".")
+          : "No events match.";
+        $("show-more").hidden = events.length <= count;
+      }
+
+      /* ---------- Export ---------- */
+
+      function download(content, filename, type) {
+        const url = URL.createObjectURL(new Blob([content], { type }));
+        const link = element("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function csvCell(value) {
+        let text = String(value ?? "");
+        if (/^[=+\-@\t\r]/.test(text)) text = "'" + text; // stop spreadsheet formulas
+        return `"${text.replace(/"/g, '""')}"`;
+      }
+
+      // Exports every event matching the filters, not only those on screen
+      function exportEvents(format) {
+        const records = state.visible.map((e) => ({
+          time_utc: new Date(e.time).toISOString(),
+          source: e.source.name,
+          title: e.title,
+          detail: e.detail,
+        }));
+        if (!records.length) return;
+        if (format === "json") {
+          download(JSON.stringify(records, null, 2), "timeline.json", "application/json");
+        } else if (format === "csv") {
+          const header = Object.keys(records[0]);
+          const rows = [header, ...records.map((r) => header.map((key) => r[key]))];
+          download(rows.map((r) => r.map(csvCell).join(",")).join("\r\n"), "timeline.csv", "text/csv");
+        } else {
+          const escape = (s) => s.replace(/[\\|<>*_`[\]]/g, "\\$&").replace(/\r?\n/g, " ");
+          const lines = records.map((r) => `| ${r.time_utc} | ${escape(r.source)} | ${escape(r.title)} |`);
+          download(["| Time (UTC) | Source | Event |", "| --- | --- | --- |", ...lines].join("\n"), "timeline.md", "text/markdown");
+        }
+      }
+
+      /* ---------- Event handlers ---------- */
+
+      $("choose-files").addEventListener("click", () => $("file-input").click());
+      $("file-input").addEventListener("change", (event) => {
+        addFiles(event.target.files);
+        event.target.value = "";
+      });
+
+      const dropZone = $("drop-zone");
+      // Stop a file dropped outside the zone from navigating away
+      for (const type of ["dragover", "drop"]) {
+        window.addEventListener(type, (e) => e.preventDefault());
+      }
+      dropZone.addEventListener("dragover", () => dropZone.classList.add("dragging"));
+      dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragging"));
+      dropZone.addEventListener("drop", (event) => {
+        event.preventDefault();
+        dropZone.classList.remove("dragging");
+        if (event.dataTransfer.files.length) addFiles(event.dataTransfer.files);
+      });
+
+      let searchTimer = null;
+      $("search").addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(refresh, 200);
+      });
+      for (const id of ["from", "to"]) $(id).addEventListener("change", refresh);
+      // Rewrite the range fields so they keep pointing at the same moments
+      $("display-zone").addEventListener("change", () => {
+        const wasUtc = state.utc;
+        state.utc = $("display-zone").value === "utc";
+        const convert = (value) => (value ? toInput(fromInput(value, wasUtc)) : "");
+        $("from").value = convert($("from").value);
+        $("to").value = convert($("to").value);
+        state.zooms = state.zooms.map((range) => range.map(convert));
+        refresh();
+      });
+      $("zoom-out").addEventListener("click", () => {
+        [$("from").value, $("to").value] = state.zooms.pop();
+        refresh();
+      });
+      $("reset-filters").addEventListener("click", resetFilters);
+      $("show-more").addEventListener("click", () => {
+        state.shown += PAGE_SIZE;
+        renderEvents();
+      });
+      $("clear-all").addEventListener("click", () => {
+        state.sources = [];
+        renderSources();
+        resetFilters();
+      });
+      document.querySelectorAll("[data-export]").forEach((node) =>
+        node.addEventListener("click", () => exportEvents(node.dataset.export))
+      );
+    </script>
+  </body>
+</html>

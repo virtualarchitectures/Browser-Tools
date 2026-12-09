@@ -35,11 +35,13 @@ Navigate to [https://virtualarchitectures.github.io/Browser-Tools/](https://virt
 ### Digital Forensics
 
 - **[Email Header Analysis](email-header-analysis.html)** — analyse and highlight email headers with syntax highlighting for IPs, emails, and URLs
+- **[Timeline Builder](timeline-builder.html)** — merge timestamps from CSV files, logs, JSON Lines, JPEG photos, and file modification times into one chronology, with per-source time zone and clock correction, text and date filtering, an activity histogram that zooms from days down to seconds, and CSV, JSON, or Markdown export. Dependencies: `exif-js`
 
 ### Document Processing
 
 - **[OCR Reader](ocr-reader.html)** — extract text from images and PDF files using optical character recognition with side-by-side preview. Dependencies: `Tesseract.js` `pdf.js`
 - **[Markdown Editor](markdown-editor.html)** — write Markdown with a live side-by-side preview (headings, lists, tables, code, links), load `.md` files, and export as Markdown or standalone HTML
+- **[Semantic Document Search](semantic-search.html)** — index PDF, DOCX, text, Markdown, HTML, CSV, and JSON files or whole folders and search them by meaning and keyword, with page numbers, row-by-row CSV and TSV search, similar-passage lookup, result export, and an optional saved index. Documents stay in your browser; the embedding model is downloaded from Hugging Face on first use. Dependencies: `Transformers.js` `pdf.js` `JSZip`
 
 ### Glitch
 

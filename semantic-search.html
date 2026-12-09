@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Semantic Document Search</title>
+    <style>
+      /* =========================
+         CSS Styles
+         ========================= */
+
+      /* Reset and base styles */
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          Arial, sans-serif;
+        line-height: 1.6;
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 20px;
+        color: #24292e;
+        background: #ffffff;
+      }
+      h1 {
+        border-bottom: 1px solid #eaecef;
+        padding-bottom: 0.3em;
+        margin-top: 0;
+        font-size: 32px;
+        font-weight: 600;
+      }
+      h2 {
+        font-size: 18px;
+        margin: 0 0 12px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+
+      /* Layout */
+      .panel {
+        margin-bottom: 20px;
+        padding: 16px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+
+      /* Components */
+      .back-link {
+        display: inline-block;
+        margin-bottom: 16px;
+        color: #0366d6;
+        text-decoration: none;
+        font-size: 14px;
+      }
+      .back-link:hover {
+        text-decoration: underline;
+      }
+      .instruction {
+        font-size: 13px;
+        color: #586069;
+        padding: 12px;
+        background: #f6f8fa;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+      }
+      .btn {
+        background: #fafbfc;
+        color: #24292e;
+        padding: 8px 12px;
+        border-radius: 6px;
+        border: 1px solid rgba(27, 31, 35, 0.15);
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 20px;
+        font-family: inherit;
+      }
+      .btn:hover {
+        background: #f3f4f6;
+      }
+      .btn.primary {
+        background: #0366d6;
+        color: #fff;
+      }
+      .btn.primary:hover {
+        background: #0256c5;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .btn.small {
+        padding: 3px 8px;
+        font-size: 12px;
+      }
+      select,
+      input[type="search"] {
+        padding: 8px 12px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        font-size: 14px;
+        font-family: inherit;
+        background: #fff;
+        color: #24292e;
+      }
+      input[type="search"] {
+        flex: 1 1 280px;
+      }
+      label {
+        font-size: 14px;
+      }
+      .drop-zone {
+        padding: 24px;
+        border: 2px dashed #e1e4e8;
+        border-radius: 6px;
+        background: #f6f8fa;
+        text-align: center;
+      }
+      .drop-zone.dragging {
+        border-color: #0366d6;
+        background: #f1f8ff;
+      }
+      .drop-zone .row {
+        justify-content: center;
+      }
+      .muted {
+        color: #586069;
+        font-size: 13px;
+      }
+      .status {
+        margin: 10px 0 0;
+        font-size: 14px;
+        color: #586069;
+      }
+      progress {
+        width: 100%;
+        height: 10px;
+      }
+      .error {
+        margin: 10px 0 0;
+        padding: 10px 12px;
+        border: 1px solid #f9c5c5;
+        background: #ffeef0;
+        color: #86181d;
+        border-radius: 6px;
+        font-size: 13px;
+        white-space: pre-wrap;
+      }
+      .doc-list {
+        list-style: none;
+        margin: 12px 0 0;
+        padding: 0;
+        max-height: 220px;
+        overflow-y: auto;
+      }
+      .doc-list li {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 0;
+        border-bottom: 1px solid #eaecef;
+        font-size: 14px;
+      }
+      .doc-list span:first-child {
+        overflow-wrap: anywhere;
+        min-width: 0;
+      }
+      .result {
+        margin-bottom: 12px;
+        padding: 12px 14px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+      }
+      .result-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        color: #586069;
+      }
+      .result-title {
+        font-weight: 600;
+        color: #24292e;
+        overflow-wrap: anywhere;
+      }
+      .passage {
+        margin: 8px 0;
+        font-size: 14px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .context {
+        color: #586069;
+      }
+      mark {
+        background: #fff5b1;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- =========================
+         HTML Structure
+         ========================= -->
+    <a href="index.html" class="back-link">← Back to Browser Tools</a>
+    <h1>Semantic Document Search</h1>
+    <p class="instruction">
+      Search your own documents by meaning as well as by keyword. Your files are
+      read and indexed in this browser and are never uploaded. The first time you
+      index, the language model is downloaded from Hugging Face (about 25 to 120
+      MB, depending on the model) and then cached by your browser.
+    </p>
+
+    <section class="panel" aria-labelledby="docs-heading">
+      <h2 id="docs-heading">1. Add documents</h2>
+      <div class="drop-zone" id="drop-zone">
+        <p>Drop files or folders here (PDF, DOCX, TXT, Markdown, HTML, CSV, JSON)</p>
+        <div class="row">
+          <button type="button" class="btn primary" id="choose-files">Choose files</button>
+          <button type="button" class="btn" id="choose-folder">Choose folder</button>
+        </div>
+        <input type="file" id="file-input" multiple hidden
+          accept=".pdf,.docx,.txt,.md,.markdown,.html,.htm,.csv,.tsv,.json,.jsonl" />
+        <input type="file" id="folder-input" webkitdirectory hidden />
+      </div>
+      <div class="row" style="margin-top: 12px">
+        <label for="model-select">Model</label>
+        <select id="model-select">
+          <option value="Xenova/all-MiniLM-L6-v2">MiniLM: English, small and fast (about 25 MB)</option>
+          <option value="Xenova/bge-small-en-v1.5">BGE small: English, more accurate (about 35 MB)</option>
+          <option value="Xenova/multilingual-e5-small">E5 small: multilingual (about 120 MB)</option>
+        </select>
+        <label id="gpu-label" hidden>
+          <input type="checkbox" id="use-gpu" /> Use GPU (faster, larger download)
+        </label>
+      </div>
+      <progress id="progress" max="1" value="0" hidden aria-label="Progress"></progress>
+      <p class="status" id="status" role="status" aria-live="polite">No documents yet.</p>
+      <div class="error" id="error" role="alert" hidden></div>
+      <div class="row" style="margin-top: 8px">
+        <button type="button" class="btn primary" id="resume" hidden>Resume indexing</button>
+        <button type="button" class="btn" id="pause" hidden>Pause indexing</button>
+      </div>
+      <ul class="doc-list" id="doc-list"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="search-heading">
+      <h2 id="search-heading">2. Search</h2>
+      <form class="row" id="search-form">
+        <input type="search" id="query" aria-label="Search query"
+          placeholder="Describe what you are looking for" />
+        <select id="mode" aria-label="Search mode">
+          <option value="hybrid">Meaning and keywords</option>
+          <option value="semantic">Meaning only</option>
+          <option value="keyword">Keywords only</option>
+        </select>
+        <select id="limit" aria-label="Number of results">
+          <option value="10">10 results</option>
+          <option value="25">25 results</option>
+          <option value="50">50 results</option>
+        </select>
+        <button type="submit" class="btn primary">Search</button>
+      </form>
+      <p class="status" id="result-status" role="status" aria-live="polite"></p>
+      <div class="row" id="export-row" hidden>
+        <button type="button" class="btn small" id="export-csv">Download results as CSV</button>
+        <button type="button" class="btn small" id="export-md">Download results as Markdown</button>
+      </div>
+    </section>
+
+    <div id="results"></div>
+
+    <section class="panel" aria-labelledby="index-heading">
+      <h2 id="index-heading">Index</h2>
+      <p class="muted">
+        Saving the index keeps the extracted text of your documents in this
+        browser until you clear it. Leave it unticked on a shared computer.
+        Downloaded models are stored separately and contain none of your text.
+      </p>
+      <div class="row">
+        <label><input type="checkbox" id="remember" /> Remember index on this device</label>
+        <button type="button" class="btn" id="export-index">Export index</button>
+        <button type="button" class="btn" id="import-index">Import index</button>
+        <button type="button" class="btn" id="clear-index">Clear everything</button>
+        <button type="button" class="btn" id="delete-models">Delete downloaded models</button>
+        <input type="file" id="import-input" accept=".json" hidden />
+      </div>
+      <p class="status" id="model-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- JSZip: reads the XML inside DOCX files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <script type="module">
+      /* =========================
+         JavaScript
+         ========================= */
+
+      // Dependencies (loaded only when first needed):
+      //   pdf.js            - extracts text from PDF pages
+      //   Transformers.js   - runs the embedding model inside a Web Worker
+      const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.449";
+      const TRANSFORMERS =
+        "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
+
+      // Each model family expects its own pooling and text prefixes
+      const MODELS = {
+        "Xenova/all-MiniLM-L6-v2": { pooling: "mean", query: "", passage: "" },
+        "Xenova/bge-small-en-v1.5": {
+          pooling: "cls",
+          query: "Represent this sentence for searching relevant passages: ",
+          passage: "",
+        },
+        "Xenova/multilingual-e5-small": { pooling: "mean", query: "query: ", passage: "passage: " },
+      };
+
+      const CHUNK_CHARS = 800; // keeps passages within the models' token limits
+      const BATCH_SIZE = 8;
+      const DB_NAME = "semantic-search";
+
+      // State
+      const state = {
+        docs: [], // { id, name, key, type }
+        chunks: [], // { docId, page, text, vector: Float32Array | null }
+        files: new Map(), // docId -> File (this session only)
+        results: [],
+        model: "Xenova/all-MiniLM-L6-v2",
+        indexing: false,
+        paused: false,
+        extracting: false,
+        generation: 0, // bumped when vectors become stale (model or index replaced)
+        epoch: 0, // bumped only when the whole index is cleared or replaced
+      };
+      let keywordIndex = null; // rebuilt lazily after documents change
+
+      const $ = (id) => document.getElementById(id);
+
+      /* ---------- UI helpers ---------- */
+
+      function setStatus(message) {
+        $("status").textContent = message;
+      }
+
+      function showError(message) {
+        const box = $("error");
+        box.textContent = box.hidden ? message : box.textContent + "\n" + message;
+        box.hidden = false;
+      }
+
+      function clearError() {
+        $("error").hidden = true;
+        $("error").textContent = "";
+      }
+
+      function setProgress(fraction) {
+        const bar = $("progress");
+        bar.hidden = fraction === null;
+        if (fraction !== null) bar.value = fraction;
+      }
+
+      function element(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      }
+
+      function button(label, onClick) {
+        const node = element("button", "btn small", label);
+        node.type = "button";
+        node.addEventListener("click", onClick);
+        return node;
+      }
+
+      function summarise() {
+        const embedded = state.chunks.filter((c) => c.vector).length;
+        if (!state.docs.length) return "No documents yet.";
+        return `${state.docs.length} document(s), ${state.chunks.length} passage(s), ${embedded} indexed for meaning search.`;
+      }
+
+      function updateControls() {
+        const pending = state.chunks.some((c) => !c.vector);
+        $("pause").hidden = !state.indexing;
+        $("resume").hidden = state.indexing || state.extracting || !pending;
+      }
+
+      function renderDocs() {
+        const list = $("doc-list");
+        list.replaceChildren();
+        const counts = new Map();
+        for (const chunk of state.chunks) counts.set(chunk.docId, (counts.get(chunk.docId) || 0) + 1);
+        for (const doc of state.docs) {
+          const item = element("li");
+          item.append(element("span", "", `${doc.name} (${counts.get(doc.id) || 0} passages)`));
+          item.append(button("Remove", () => removeDoc(doc.id)));
+          list.append(item);
+        }
+        updateControls();
+      }
+
+      /* ---------- Text extraction ---------- */
+
+      // Returns [{ page: number | null, row?: number, text }]
+      async function extractText(file) {
+        const extension = file.name.split(".").pop().toLowerCase();
+        if (extension === "pdf") return extractPdf(file);
+        if (extension === "docx") return [{ page: null, text: await extractDocx(file) }];
+        if (extension === "html" || extension === "htm") {
+          return [{ page: null, text: extractHtml(await file.text()) }];
+        }
+        const text = await file.text();
+        // A NUL character almost always means this is not a text file
+        if (text.includes("\u0000")) throw new Error("looks like a binary file");
+        if (extension === "csv" || extension === "tsv") return extractRows(text, extension);
+        return [{ page: null, text }];
+      }
+
+      // Each data row is searched on its own, labelled with its column names
+      function extractRows(source, extension) {
+        const text = source.replace(/^\uFEFF/, "");
+        const first = text.split(/\r?\n/, 1)[0];
+        const delimiter =
+          extension === "tsv" ? "\t" : first.split(";").length > first.split(",").length ? ";" : ",";
+        const [headers = [], ...rows] = parseCsv(text, delimiter);
+        return rows.map((cells, index) => ({
+          page: null,
+          row: index + 1,
+          text: cells
+            .map((cell, i) => (cell.trim() ? `${headers[i] || `column ${i + 1}`}: ${cell.trim()}` : ""))
+            .filter(Boolean)
+            .join("; "),
+        }));
+      }
+
+      // RFC 4180 parser: handles quoted fields, escaped quotes and embedded newlines
+      function parseCsv(text, delimiter) {
+        const rows = [];
+        let row = [];
+        let field = "";
+        let inQuotes = false;
+        for (let i = 0; i < text.length; i++) {
+          const c = text[i];
+          if (inQuotes) {
+            if (c !== '"') field += c;
+            else if (text[i + 1] === '"') {
+              field += c;
+              i++;
+            } else inQuotes = false;
+          } else if (c === '"') {
+            inQuotes = true;
+          } else if (c === delimiter) {
+            row.push(field);
+            field = "";
+          } else if (c === "\n" || c === "\r") {
+            if (c === "\r" && text[i + 1] === "\n") i++;
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = "";
+          } else {
+            field += c;
+          }
+        }
+        if (field !== "" || row.length) {
+          row.push(field);
+          rows.push(row);
+        }
+        return rows.filter((r) => !(r.length === 1 && r[0] === ""));
+      }
+
+      // Where a passage sits within its document, for labels and exports
+      function locationOf(chunk) {
+        if (chunk.page) return `, page ${chunk.page}`;
+        return chunk.row ? `, row ${chunk.row}` : "";
+      }
+
+      let pdfjsPromise = null;
+      function loadPdfjs() {
+        pdfjsPromise ??= import(`${PDFJS}/build/pdf.min.mjs`).then((lib) => {
+          lib.GlobalWorkerOptions.workerSrc = `${PDFJS}/build/pdf.worker.mjs`;
+          return lib;
+        });
+        pdfjsPromise.catch(() => (pdfjsPromise = null));
+        return pdfjsPromise;
+      }
+
+      async function extractPdf(file) {
+        const pdfjs = await loadPdfjs();
+        const task = pdfjs.getDocument({
+          data: new Uint8Array(await file.arrayBuffer()),
+          wasmUrl: `${PDFJS}/wasm/`,
+          cMapUrl: `${PDFJS}/cmaps/`,
+          cMapPacked: true,
+          standardFontDataUrl: `${PDFJS}/standard_fonts/`,
+        });
+        try {
+          const pdf = await task.promise;
+          const pages = [];
+          for (let number = 1; number <= pdf.numPages; number++) {
+            setStatus(`Reading ${file.name}: page ${number} of ${pdf.numPages}`);
+            const page = await pdf.getPage(number);
+            const content = await page.getTextContent();
+            const text = content.items
+              .map((item) => (item.str ?? "") + (item.hasEOL ? "\n" : ""))
+              .join("")
+              .replace(/(\p{L})-\n(\p{Ll})/gu, "$1$2"); // rejoin hyphenated words
+            pages.push({ page: number, text });
+          }
+          return pages;
+        } finally {
+          await task.destroy();
+        }
+      }
+
+      async function extractDocx(file) {
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const entry = zip.file("word/document.xml");
+        if (!entry) throw new Error("not a valid DOCX file");
+        const xml = new DOMParser().parseFromString(await entry.async("string"), "application/xml");
+        return Array.from(xml.getElementsByTagName("w:p"), (paragraph) =>
+          Array.from(paragraph.getElementsByTagName("*"), (node) => {
+            if (node.nodeName === "w:t") return node.textContent;
+            return node.nodeName === "w:tab" || node.nodeName === "w:br" ? " " : "";
+          }).join("")
+        ).join("\n\n");
+      }
+
+      function extractHtml(source) {
+        const doc = new DOMParser().parseFromString(source, "text/html");
+        doc.querySelectorAll("script, style, noscript, template").forEach((n) => n.remove());
+        doc
+          .querySelectorAll("p, div, li, tr, br, h1, h2, h3, h4, h5, h6, section, article")
+          .forEach((n) => n.append("\n"));
+        return doc.body.textContent;
+      }
+
+      /* ---------- Chunking ---------- */
+
+      // Packs whole sentences into passages, repeating the last short sentence
+      // of one passage at the start of the next so ideas are not cut in half.
+      function chunkText(text) {
+        const clean = text
+          .replace(/\r/g, "")
+          .replace(/[ \t]+/g, " ")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+        if (!clean) return [];
+
+        const segmenter = Intl.Segmenter
+          ? new Intl.Segmenter(undefined, { granularity: "sentence" })
+          : null;
+        const units = [];
+        for (const paragraph of clean.split(/\n\n/)) {
+          const joined = paragraph.replace(/\n/g, " ");
+          const sentences = segmenter
+            ? Array.from(segmenter.segment(joined), (s) => s.segment)
+            : joined.match(/[^.!?]+[.!?]*\s*/g) || [joined];
+          for (let sentence of sentences) {
+            sentence = sentence.trim();
+            while (sentence.length > CHUNK_CHARS) {
+              let cut = sentence.lastIndexOf(" ", CHUNK_CHARS);
+              if (cut < CHUNK_CHARS / 2) cut = CHUNK_CHARS;
+              units.push(sentence.slice(0, cut));
+              sentence = sentence.slice(cut).trim();
+            }
+            if (sentence) units.push(sentence);
+          }
+        }
+
+        const chunks = [];
+        let current = [];
+        let length = 0;
+        for (const unit of units) {
+          if (current.length && length + unit.length > CHUNK_CHARS) {
+            chunks.push(current.join(" "));
+            const last = current[current.length - 1];
+            current = last.length < CHUNK_CHARS / 4 ? [last] : [];
+            length = current.length ? last.length : 0;
+          }
+          current.push(unit);
+          length += unit.length + 1;
+        }
+        if (current.length) chunks.push(current.join(" "));
+        return chunks;
+      }
+
+      /* ---------- Adding documents ---------- */
+
+      const SUPPORTED = /\.(pdf|docx|txt|md|markdown|html?|csv|tsv|jsonl?)$/i;
+      let addQueue = Promise.resolve();
+
+      // items: [{ file, path }]. Calls are queued so two drops cannot interleave.
+      function addFiles(items) {
+        addQueue = addQueue.then(() => ingest(items)).catch((error) => showError(error.message));
+      }
+
+      async function ingest(items) {
+        clearError();
+        const supported = items.filter(({ file }) => SUPPORTED.test(file.name));
+        const skipped = items.length - supported.length;
+        const epoch = state.epoch;
+        state.extracting = true;
+        updateControls();
+
+        for (const [index, { file, path }] of supported.entries()) {
+          const key = `${path}|${file.size}|${file.lastModified}`;
+          const existing = state.docs.find((d) => d.key === key);
+          if (existing) {
+            state.files.set(existing.id, file); // re-links "Open" after a reload
+            continue;
+          }
+          setStatus(`Reading ${path} (${index + 1} of ${supported.length})`);
+          setProgress(index / supported.length);
+          try {
+            const pages = await extractText(file);
+            const chunks = pages.flatMap(({ page, row, text }) =>
+              chunkText(text).map((chunk) => ({ page, row, text: chunk }))
+            );
+            if (epoch !== state.epoch) break;
+            if (!chunks.length) {
+              showError(`${path}: no text found. Scanned documents need the OCR Reader first.`);
+              continue;
+            }
+            const id = crypto.randomUUID();
+            state.docs.push({ id, name: path, key });
+            state.files.set(id, file);
+            for (const chunk of chunks) {
+              state.chunks.push({ docId: id, ...chunk, vector: null });
+            }
+            keywordIndex = null;
+            renderDocs();
+          } catch (error) {
+            console.error(error);
+            showError(`${path}: could not be read (${error.message})`);
+          }
+        }
+
+        state.extracting = false;
+        setProgress(null);
+        renderDocs();
+        setStatus(summarise() + (skipped ? ` Skipped ${skipped} unsupported file(s).` : ""));
+        scheduleSave();
+        embedPending();
+      }
+
+      function removeDoc(id) {
+        state.docs = state.docs.filter((d) => d.id !== id);
+        state.chunks = state.chunks.filter((c) => c.docId !== id);
+        state.files.delete(id);
+        keywordIndex = null;
+        clearResults();
+        renderDocs();
+        setStatus(summarise());
+        scheduleSave();
+      }
+
+      // Walks a dropped folder; entries are only available during the drop event
+      async function walkEntry(entry, items) {
+        if (entry.isFile) {
+          const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+          items.push({ file, path: entry.fullPath.replace(/^\//, "") });
+          return;
+        }
+        const reader = entry.createReader();
+        let batch;
+        do {
+          batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+          for (const child of batch) {
+            if (!child.name.startsWith(".")) await walkEntry(child, items);
+          }
+        } while (batch.length);
+      }
+
+      /* ---------- Embedding worker ---------- */
+
+      // Runs off the main thread so the page stays responsive
+      const workerSource = `
+        import { pipeline } from "${TRANSFORMERS}";
+        let extractor = null;
+        let loaded = "";
+        let queue = Promise.resolve();
+
+        async function handle({ id, model, device, pooling, texts }) {
+          const wanted = model + "|" + device;
+          if (loaded !== wanted) {
+            if (extractor) await extractor.dispose();
+            extractor = null;
+            loaded = "";
+            extractor = await pipeline("feature-extraction", model, {
+              device,
+              dtype: device === "webgpu" ? "fp32" : "q8",
+              progress_callback: (p) => {
+                if (p.status === "progress") {
+                  postMessage({ download: p.file, fraction: p.progress / 100 });
+                }
+              },
+            });
+            loaded = wanted;
+          }
+          const output = await extractor(texts, { pooling, normalize: true });
+          const size = output.dims[1];
+          const vectors = texts.map((_, i) => output.data.slice(i * size, (i + 1) * size));
+          postMessage({ id, vectors });
+        }
+
+        onmessage = ({ data }) => {
+          queue = queue.then(() => handle(data)).catch((error) => {
+            postMessage({ id: data.id, error: String(error.message || error) });
+          });
+        };
+      `;
+
+      let worker = null;
+      let requestId = 0;
+      const pendingRequests = new Map();
+
+      function stopWorker(reason) {
+        worker?.terminate();
+        worker = null;
+        for (const { reject } of pendingRequests.values()) reject(new Error(reason));
+        pendingRequests.clear();
+      }
+
+      function getWorker() {
+        if (worker) return worker;
+        const url = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
+        worker = new Worker(url, { type: "module" });
+        worker.onmessage = ({ data }) => {
+          if (data.download) {
+            setStatus(`Downloading model: ${data.download}`);
+            setProgress(data.fraction);
+            return;
+          }
+          const request = pendingRequests.get(data.id);
+          if (!request) return;
+          pendingRequests.delete(data.id);
+          if (data.error) request.reject(new Error(data.error));
+          else request.resolve(data.vectors);
+        };
+        worker.onerror = () => stopWorker("The model library could not be loaded. Check your connection.");
+        return worker;
+      }
+
+      function embed(texts, kind) {
+        const settings = MODELS[state.model];
+        const id = ++requestId;
+        return new Promise((resolve, reject) => {
+          pendingRequests.set(id, { resolve, reject });
+          getWorker().postMessage({
+            id,
+            model: state.model,
+            device: $("use-gpu").checked ? "webgpu" : "wasm",
+            pooling: settings.pooling,
+            texts: texts.map((text) => settings[kind] + text),
+          });
+        });
+      }
+
+      // Embeds every passage that does not yet have a vector
+      async function embedPending() {
+        if (state.indexing || state.paused) return;
+        if (!state.chunks.some((c) => !c.vector)) return;
+        state.indexing = true;
+        updateControls();
+        let sinceSave = 0;
+        try {
+          while (!state.paused) {
+            const generation = state.generation;
+            const batch = state.chunks.filter((c) => !c.vector).slice(0, BATCH_SIZE);
+            if (!batch.length) break;
+            const vectors = await embed(batch.map((c) => c.text), "passage");
+            if (generation !== state.generation) continue; // model changed mid-batch
+            batch.forEach((chunk, i) => (chunk.vector = vectors[i]));
+            const done = state.chunks.filter((c) => c.vector).length;
+            setStatus(`Indexing for meaning search: ${done} of ${state.chunks.length} passages`);
+            setProgress(done / state.chunks.length);
+            if ((sinceSave += batch.length) >= 200) {
+              sinceSave = 0;
+              scheduleSave();
+            }
+          }
+          setStatus(summarise() + (state.paused ? " Indexing paused." : ""));
+        } catch (error) {
+          // Already paused means the worker was stopped on purpose
+          if (!state.paused) {
+            console.error(error);
+            state.paused = true;
+            showError(`Meaning search is unavailable: ${error.message}\nKeyword search still works.`);
+            stopWorker("Indexing stopped");
+          }
+          setStatus(summarise());
+        } finally {
+          state.indexing = false;
+          setProgress(null);
+          updateControls();
+          scheduleSave();
+        }
+      }
+
+      /* ---------- Search ---------- */
+
+      function tokenise(text) {
+        return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+      }
+
+      // Common English words would otherwise count as keyword matches
+      const STOPWORDS = new Set(
+        ("a an and are as at be been but by can did do does for from had has have how i if in into is it its " +
+          "me my no not of on or our so than that the their them then there these they this to was we were " +
+          "what when where which who why will with would you your").split(" ")
+      );
+
+      function queryTerms(query) {
+        const terms = [...new Set(tokenise(query))];
+        const meaningful = terms.filter((t) => !STOPWORDS.has(t));
+        return meaningful.length ? meaningful : terms;
+      }
+
+      function buildKeywordIndex() {
+        const documentFrequency = new Map();
+        let total = 0;
+        const entries = state.chunks.map((chunk) => {
+          const tokens = tokenise(chunk.text);
+          const counts = new Map();
+          for (const token of tokens) counts.set(token, (counts.get(token) || 0) + 1);
+          for (const token of counts.keys()) {
+            documentFrequency.set(token, (documentFrequency.get(token) || 0) + 1);
+          }
+          total += tokens.length;
+          return { chunk, counts, length: tokens.length };
+        });
+        return { entries, documentFrequency, average: total / (entries.length || 1) };
+      }
+
+      // Standard BM25 ranking: rare words and shorter passages score higher
+      function keywordRank(query) {
+        keywordIndex ??= buildKeywordIndex();
+        const { entries, documentFrequency, average } = keywordIndex;
+        const terms = queryTerms(query);
+        const k = 1.2;
+        const b = 0.75;
+        return entries
+          .map(({ chunk, counts, length }) => {
+            let score = 0;
+            for (const term of terms) {
+              const tf = counts.get(term);
+              if (!tf) continue;
+              const df = documentFrequency.get(term);
+              const idf = Math.log(1 + (entries.length - df + 0.5) / (df + 0.5));
+              score += (idf * tf * (k + 1)) / (tf + k * (1 - b + (b * length) / average));
+            }
+            return { chunk, score };
+          })
+          .filter((r) => r.score > 0)
+          .sort((x, y) => y.score - x.score);
+      }
+
+      // Vectors are normalised, so the dot product is the cosine similarity
+      function semanticRank(vector) {
+        return state.chunks
+          .filter((c) => c.vector)
+          .map((chunk) => {
+            let score = 0;
+            for (let i = 0; i < vector.length; i++) score += vector[i] * chunk.vector[i];
+            return { chunk, score };
+          })
+          .sort((x, y) => y.score - x.score);
+      }
+
+      // Reciprocal rank fusion combines two rankings without comparing raw scores
+      function fuse(semantic, keyword) {
+        const merged = new Map();
+        const add = (list, label) =>
+          list.slice(0, 200).forEach(({ chunk, score }, rank) => {
+            const entry = merged.get(chunk) || { chunk, score: 0 };
+            entry.score += 1 / (60 + rank);
+            entry[label] = score;
+            merged.set(chunk, entry);
+          });
+        add(semantic, "similarity");
+        add(keyword, "keyword");
+        return [...merged.values()].sort((x, y) => y.score - x.score);
+      }
+
+      let searchToken = 0;
+
+      async function search(event) {
+        event?.preventDefault();
+        const query = $("query").value.trim();
+        const mode = $("mode").value;
+        const token = ++searchToken;
+        if (!query) return;
+        if (!state.chunks.length) {
+          $("result-status").textContent = "Add some documents first.";
+          return;
+        }
+
+        const keyword = mode === "semantic" ? [] : keywordRank(query);
+        let semantic = [];
+        let note = "";
+        if (mode !== "keyword" && state.chunks.some((c) => c.vector)) {
+          $("result-status").textContent = "Searching...";
+          try {
+            const [vector] = await embed([query], "query");
+            semantic = semanticRank(vector);
+          } catch (error) {
+            note = ` Meaning search failed: ${error.message}`;
+          }
+          if (token !== searchToken) return; // a newer search has started
+        }
+        if (mode !== "keyword" && state.chunks.some((c) => !c.vector)) {
+          note += " Indexing is incomplete, so meaning matches cover only part of your documents.";
+        }
+
+        let results;
+        if (mode === "keyword") results = keyword.map((r) => ({ ...r, keyword: r.score }));
+        else if (mode === "semantic") results = semantic.map((r) => ({ ...r, similarity: r.score }));
+        else results = fuse(semantic, keyword);
+
+        showResults(results.slice(0, Number($("limit").value)), query, note);
+      }
+
+      // Uses the passage's own vector, so no model call is needed
+      function findSimilar(chunk) {
+        const results = semanticRank(chunk.vector)
+          .filter((r) => r.chunk !== chunk)
+          .slice(0, Number($("limit").value))
+          .map((r) => ({ ...r, similarity: r.score }));
+        const doc = state.docs.find((d) => d.id === chunk.docId);
+        showResults(results, "", ` Passages similar to one in ${doc.name}.`);
+        $("result-status").scrollIntoView({ behavior: "smooth" });
+      }
+
+      /* ---------- Results ---------- */
+
+      function highlight(node, text, query) {
+        const terms = queryTerms(query)
+          .filter((t) => t.length > 2)
+          .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        if (!terms.length) {
+          node.textContent = text;
+          return;
+        }
+        // split() with a capture group puts the matches at the odd positions
+        text.split(new RegExp(`(${terms.join("|")})`, "giu")).forEach((part, i) => {
+          node.append(i % 2 ? element("mark", "", part) : part);
+        });
+      }
+
+      function toggleContext(card, chunk) {
+        const open = card.querySelectorAll(".context");
+        if (open.length) {
+          open.forEach((n) => n.remove());
+          return;
+        }
+        const index = state.chunks.indexOf(chunk);
+        const passage = card.querySelector(".passage");
+        const before = state.chunks[index - 1];
+        const after = state.chunks[index + 1];
+        if (before?.docId === chunk.docId) passage.before(element("p", "passage context", before.text));
+        if (after?.docId === chunk.docId) passage.after(element("p", "passage context", after.text));
+      }
+
+      function openDocument(chunk) {
+        const file = state.files.get(chunk.docId);
+        const isPdf = /\.pdf$/i.test(file.name);
+        // Anything other than PDF is shown as plain text so it can never run script
+        const blob = new Blob([file], { type: isPdf ? "application/pdf" : "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        window.open(isPdf && chunk.page ? `${url}#page=${chunk.page}` : url, "_blank", "noopener");
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+
+      function clearResults() {
+        state.results = [];
+        $("results").replaceChildren();
+        $("result-status").textContent = "";
+        $("export-row").hidden = true;
+      }
+
+      function showResults(results, query, note) {
+        clearResults();
+        // A document may have been removed while the search was running
+        state.results = results.flatMap((r) => {
+          const doc = state.docs.find((d) => d.id === r.chunk.docId);
+          return doc ? [{ ...r, document: doc.name }] : [];
+        });
+        const count = state.results.length;
+        $("result-status").textContent = (count ? `${count} result(s).` : "No matches.") + note;
+        $("export-row").hidden = !count;
+
+        for (const result of state.results) {
+          const { chunk } = result;
+          const card = element("article", "result");
+
+          const head = element("div", "result-head");
+          const where = locationOf(chunk);
+          head.append(element("span", "result-title", result.document + where));
+          const scores = [];
+          if (result.similarity !== undefined) scores.push(`similarity ${result.similarity.toFixed(2)}`);
+          if (result.keyword !== undefined) scores.push("keyword match");
+          head.append(element("span", "", scores.join(" · ")));
+
+          const passage = element("p", "passage");
+          highlight(passage, chunk.text, query);
+
+          const actions = element("div", "row");
+          actions.append(button("Show context", () => toggleContext(card, chunk)));
+          if (chunk.vector) actions.append(button("Find similar", () => findSimilar(chunk)));
+          actions.append(
+            button("Copy", () =>
+              navigator.clipboard
+                .writeText(`${chunk.text}\n\n(${result.document}${where})`)
+                .catch(() => showError("Could not copy to the clipboard."))
+            )
+          );
+          if (state.files.has(chunk.docId) && !/\.docx$/i.test(state.files.get(chunk.docId).name)) {
+            actions.append(button("Open document", () => openDocument(chunk)));
+          }
+
+          card.append(head, passage, actions);
+          $("results").append(card);
+        }
+      }
+
+      /* ---------- Export and persistence ---------- */
+
+      function download(content, filename, type) {
+        const url = URL.createObjectURL(new Blob([content], { type }));
+        const link = element("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function csvCell(value) {
+        let text = String(value ?? "");
+        if (/^[=+\-@\t\r]/.test(text)) text = "'" + text; // stop spreadsheet formulas
+        return `"${text.replace(/"/g, '""')}"`;
+      }
+
+      function exportResults(format) {
+        if (format === "csv") {
+          const rows = [["rank", "document", "page", "row", "similarity", "passage"]].concat(
+            state.results.map((r, i) => [
+              i + 1,
+              r.document,
+              r.chunk.page ?? "",
+              r.chunk.row ?? "",
+              r.similarity?.toFixed(4) ?? "",
+              r.chunk.text,
+            ])
+          );
+          download(rows.map((row) => row.map(csvCell).join(",")).join("\n"), "search-results.csv", "text/csv");
+        } else {
+          const body = state.results
+            .map((r) => `## ${r.document}${locationOf(r.chunk)}\n\n${r.chunk.text}\n`)
+            .join("\n");
+          download(body, "search-results.md", "text/markdown");
+        }
+      }
+
+      function openDatabase() {
+        return new Promise((resolve, reject) => {
+          const request = indexedDB.open(DB_NAME, 1);
+          request.onupgradeneeded = () => request.result.createObjectStore("index");
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      }
+
+      async function database(mode, action) {
+        const db = await openDatabase();
+        try {
+          return await new Promise((resolve, reject) => {
+            const transaction = db.transaction("index", mode);
+            const request = action(transaction.objectStore("index"));
+            transaction.oncomplete = () => resolve(request.result);
+            transaction.onerror = transaction.onabort = () => reject(transaction.error);
+          });
+        } finally {
+          db.close();
+        }
+      }
+
+      function snapshot() {
+        return { version: 1, model: state.model, docs: state.docs, chunks: state.chunks };
+      }
+
+      let saveTimer = null;
+      function scheduleSave() {
+        clearTimeout(saveTimer);
+        if (!$("remember").checked) return;
+        saveTimer = setTimeout(async () => {
+          try {
+            await database("readwrite", (store) => store.put(snapshot(), "current"));
+          } catch (error) {
+            showError(`Could not save the index: ${error?.message || "storage is unavailable"}`);
+          }
+        }, 500);
+      }
+
+      function forgetSaved() {
+        clearTimeout(saveTimer);
+        return database("readwrite", (store) => store.delete("current")).catch((error) =>
+          console.warn("Could not delete the saved index", error)
+        );
+      }
+
+      // Float32Array <-> base64 keeps exported files compact
+      function encodeVector(vector) {
+        return vector ? btoa(String.fromCharCode(...new Uint8Array(vector.buffer))) : null;
+      }
+
+      function decodeVector(text) {
+        if (!text) return null;
+        const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+        return new Float32Array(bytes.buffer);
+      }
+
+      function loadIndex(data) {
+        if (data?.version !== 1 || !MODELS[data.model] || !Array.isArray(data.docs) || !Array.isArray(data.chunks)) {
+          throw new Error("this is not a search index file");
+        }
+        const ids = new Set(data.docs.map((d) => d.id));
+        if (data.chunks.some((c) => typeof c.text !== "string" || !ids.has(c.docId))) {
+          throw new Error("the index file is damaged");
+        }
+        state.generation++;
+        state.epoch++;
+        state.docs = data.docs;
+        state.chunks = data.chunks;
+        state.model = data.model;
+        state.files.clear();
+        keywordIndex = null;
+        $("model-select").value = data.model;
+        clearResults();
+        renderDocs();
+        setStatus(summarise());
+      }
+
+      function exportIndex() {
+        if (!state.docs.length) return showError("There is nothing to export yet.");
+        const data = snapshot();
+        data.chunks = data.chunks.map((c) => ({ ...c, vector: encodeVector(c.vector) }));
+        download(JSON.stringify(data), "search-index.json", "application/json");
+      }
+
+      async function importIndex(file) {
+        clearError();
+        try {
+          const data = JSON.parse(await file.text());
+          data.chunks = data.chunks?.map((c) => ({ ...c, vector: decodeVector(c.vector) }));
+          loadIndex(data);
+          scheduleSave();
+        } catch (error) {
+          showError(`Could not import the index: ${error.message}`);
+        }
+      }
+
+      /* ---------- Event handlers ---------- */
+
+      $("choose-files").addEventListener("click", () => $("file-input").click());
+      $("choose-folder").addEventListener("click", () => $("folder-input").click());
+
+      for (const id of ["file-input", "folder-input"]) {
+        $(id).addEventListener("change", (event) => {
+          addFiles(
+            Array.from(event.target.files, (file) => ({ file, path: file.webkitRelativePath || file.name }))
+          );
+          event.target.value = "";
+        });
+      }
+
+      const dropZone = $("drop-zone");
+      // Stop a file dropped outside the zone from navigating away
+      for (const type of ["dragover", "drop"]) {
+        window.addEventListener(type, (e) => e.preventDefault());
+      }
+      dropZone.addEventListener("dragover", () => dropZone.classList.add("dragging"));
+      dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragging"));
+      dropZone.addEventListener("drop", async (event) => {
+        event.preventDefault();
+        dropZone.classList.remove("dragging");
+        const entries = Array.from(event.dataTransfer.items || [], (i) => i.webkitGetAsEntry?.()).filter(Boolean);
+        const loose = Array.from(event.dataTransfer.files, (file) => ({ file, path: file.name }));
+        if (!entries.length) return addFiles(loose);
+        const items = [];
+        try {
+          for (const entry of entries) await walkEntry(entry, items);
+        } catch (error) {
+          showError(`Could not read the dropped folder: ${error.message}`);
+        }
+        addFiles(items);
+      });
+
+      $("model-select").addEventListener("change", (event) => {
+        state.model = event.target.value;
+        state.generation++;
+        state.chunks.forEach((c) => (c.vector = null));
+        state.paused = false;
+        clearError();
+        clearResults();
+        scheduleSave();
+        embedPending();
+      });
+
+      $("use-gpu").addEventListener("change", () => {
+        state.paused = false;
+        clearError();
+        embedPending();
+      });
+
+      $("pause").addEventListener("click", () => {
+        state.paused = true;
+        setStatus("Pausing after the current batch...");
+      });
+      $("resume").addEventListener("click", () => {
+        state.paused = false;
+        clearError();
+        embedPending();
+      });
+
+      $("search-form").addEventListener("submit", search);
+      $("export-csv").addEventListener("click", () => exportResults("csv"));
+      $("export-md").addEventListener("click", () => exportResults("md"));
+
+      $("remember").addEventListener("change", (event) => {
+        if (event.target.checked) scheduleSave();
+        else forgetSaved();
+      });
+      $("export-index").addEventListener("click", exportIndex);
+      $("import-index").addEventListener("click", () => $("import-input").click());
+      $("import-input").addEventListener("change", (event) => {
+        if (event.target.files[0]) importIndex(event.target.files[0]);
+        event.target.value = "";
+      });
+      // Removes the model files that Transformers.js keeps in Cache Storage
+      async function deleteModels() {
+        if (state.indexing) state.paused = true;
+        stopWorker("the models were deleted"); // also frees the copy held in memory
+        try {
+          const deleted = await caches.delete("transformers-cache");
+          $("model-status").textContent = deleted
+            ? "Downloaded models deleted. A model downloads again the next time it is needed."
+            : "There are no downloaded models to delete.";
+        } catch (error) {
+          $("model-status").textContent = `Could not delete the models: ${error.message}`;
+        }
+      }
+
+      $("delete-models").addEventListener("click", deleteModels);
+
+      $("clear-index").addEventListener("click", async () => {
+        const question =
+          "Clear everything? This removes all documents from the index, including any saved copy on this device. It cannot be undone.";
+        // Nothing to lose when the index is empty
+        if (state.docs.length && !window.confirm(question)) return;
+        state.generation++;
+        state.epoch++;
+        state.docs = [];
+        state.chunks = [];
+        state.files.clear();
+        state.paused = false;
+        keywordIndex = null;
+        $("remember").checked = false;
+        clearError();
+        clearResults();
+        renderDocs();
+        setStatus(summarise());
+        await forgetSaved();
+      });
+
+      /* ---------- Initialisation ---------- */
+
+      async function init() {
+        if (navigator.gpu) $("gpu-label").hidden = false;
+        try {
+          const saved = await database("readonly", (store) => store.get("current"));
+          if (saved) {
+            loadIndex(saved);
+            $("remember").checked = true;
+          }
+        } catch (error) {
+          console.warn("No saved index available", error);
+        }
+      }
+
+      init();
+    </script>
+  </body>
+</html>
