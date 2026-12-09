@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Redaction Studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          Arial, sans-serif;
+        line-height: 1.6;
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 20px;
+        color: #24292e;
+        background: #ffffff;
+      }
+      h1 {
+        border-bottom: 1px solid #eaecef;
+        padding-bottom: 0.3em;
+        margin-top: 0;
+        font-size: 32px;
+        font-weight: 600;
+      }
+      .back-link {
+        display: inline-block;
+        margin-bottom: 16px;
+        color: #0366d6;
+        text-decoration: none;
+        font-size: 14px;
+      }
+      .back-link:hover {
+        text-decoration: underline;
+      }
+      .instruction {
+        font-size: 13px;
+        color: #586069;
+        margin-bottom: 16px;
+        padding: 12px;
+        background: #f6f8fa;
+        border-radius: 6px;
+        border: 1px solid #e1e4e8;
+      }
+      .drop-zone {
+        margin-bottom: 24px;
+        padding: 24px;
+        background: #ffffff;
+        border: 1px dashed #e1e4e8;
+        border-radius: 6px;
+        text-align: center;
+        color: #586069;
+        font-size: 14px;
+      }
+      .drop-zone.dragover {
+        background: #f6f8fa;
+        border-color: #0366d6;
+      }
+      #drop-zone {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        align-items: center;
+      }
+      input[type="file"] {
+        display: none;
+      }
+      textarea {
+        width: 100%;
+        font-family: Menlo, Consolas, monospace;
+        font-size: 13px;
+        padding: 12px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        color: #24292e;
+        resize: vertical;
+      }
+      textarea:focus {
+        outline: none;
+        border-color: #0366d6;
+      }
+      .button-row {
+        display: flex;
+        gap: 8px;
+        margin: 16px 0;
+      }
+      .btn {
+        background: #fafbfc;
+        color: #24292e;
+        padding: 8px 16px;
+        border-radius: 6px;
+        border: 1px solid rgba(27, 31, 35, 0.15);
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 20px;
+        text-decoration: none;
+        font-family: Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          Arial, sans-serif;
+      }
+      .btn:hover {
+        background: #f3f4f6;
+      }
+      .btn.primary {
+        background: #0366d6;
+        color: #fff;
+        border: 1px solid rgba(27, 31, 35, 0.15);
+      }
+      .btn.primary:hover {
+        background: #0256c5;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      #status {
+        font-size: 14px;
+        color: #586069;
+      }
+      #status.error {
+        color: #b32d2e;
+      }
+      #extra-term {
+        flex: 1;
+        min-width: 160px;
+        padding: 8px 12px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        font-size: 14px;
+        font-family: inherit;
+      }
+      #preview {
+        white-space: pre-wrap;
+        max-height: 400px;
+        overflow: auto;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        padding: 12px;
+        font-family: Menlo, Consolas, monospace;
+        font-size: 13px;
+      }
+      .finding-row {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      .term-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      #check-report {
+        margin: 16px 0;
+        padding: 12px 16px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        background: #f6f8fa;
+      }
+      #check-report h2 {
+        margin-top: 0;
+      }
+      #check-list {
+        padding-left: 0;
+        list-style: none;
+      }
+      #check-list li {
+        margin: 6px 0;
+        padding: 6px 10px;
+        background: #fff;
+        border-left: 4px solid #586069;
+        overflow-wrap: anywhere;
+      }
+      #check-list li.problem {
+        border-left-color: #cb2431;
+      }
+      #check-list li.check {
+        border-left-color: #b08800;
+      }
+      #check-list .label {
+        font-weight: bold;
+        margin-right: 6px;
+      }
+      #image-canvas {
+        max-width: 100%;
+        height: auto;
+        touch-action: none;
+        cursor: crosshair;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- =========================
+         HTML Structure
+         ========================= -->
+
+    <a href="index.html" class="back-link">← Back to Browser Tools</a>
+    <h1>Redaction Studio</h1>
+
+    <p class="instruction">
+      Find and permanently remove sensitive data. Files never leave the
+      browser. Always check the result yourself before sharing it.
+    </p>
+
+    <div id="drop-zone" class="drop-zone">
+      <span>Drag and drop a text file, image or PDF here, or</span>
+      <button id="choose-file" class="btn">Choose file</button>
+      <input type="file" id="file-input" accept=".txt,.md,.csv,.json,.log,image/png,image/jpeg,image/webp,application/pdf,.pdf" aria-label="Choose a text file, image or PDF" />
+    </div>
+
+    <label for="source-text" id="source-label">Source text</label>
+    <textarea id="source-text" rows="14"></textarea>
+
+    <p><label><input type="checkbox" id="suggest-names" checked /> Suggest names (English only; some names will be missed)</label></p>
+
+    <div class="button-row">
+      <button id="scan" class="btn primary">Find sensitive data</button>
+      <button id="clear" class="btn">Clear</button>
+    </div>
+
+    <p id="status" role="status" aria-live="polite"></p>
+
+    <section id="check-report" hidden>
+      <h2>Redaction check</h2>
+      <p id="check-summary"></p>
+      <ul id="check-list"></ul>
+      <p class="instruction" id="check-note"></p>
+    </section>
+
+    <section id="review" hidden>
+      <h2>Review</h2>
+      <div class="button-row">
+        <label for="extra-term">Extra word or phrase</label>
+        <input type="text" id="extra-term" />
+        <button id="add-term" class="btn">Remove this word or phrase</button>
+      </div>
+      <ul id="term-list"></ul>
+      <div id="finding-list"></div>
+      <h3>Preview</h3>
+      <div id="preview"></div>
+      <h3>Redacted result</h3>
+      <label for="style">Redaction style</label>
+      <select id="style">
+        <option value="label">Numbered labels, for example [Email 1]</option>
+        <option value="block">Same black bar for everything</option>
+      </select>
+      <textarea id="output" rows="10" readonly></textarea>
+      <div class="button-row">
+        <button id="download" class="btn primary">Download redacted file</button>
+        <button id="copy" class="btn">Copy</button>
+      </div>
+    </section>
+
+    <section id="image-section" hidden>
+      <h2>Black out areas</h2>
+      <p>Drag across the image to black out areas. Click a box to remove it.</p>
+      <canvas id="image-canvas" aria-label="Image to redact"></canvas>
+      <div id="pdf-controls" hidden>
+        <div class="button-row">
+          <button id="prev-page" class="btn">Previous page</button>
+          <button id="next-page" class="btn">Next page</button>
+          <span id="page-label"></span>
+        </div>
+        <div class="button-row">
+          <label for="pdf-term">Word or phrase to black out</label>
+          <input type="text" id="pdf-term" />
+          <button id="add-pdf-term" class="btn">Black out this word or phrase</button>
+        </div>
+        <div class="button-row">
+          <button id="download-pdf" class="btn primary">Download redacted PDF</button>
+        </div>
+      </div>
+      <div class="button-row">
+        <button id="download-image" class="btn primary">Download redacted image</button>
+        <button id="undo-box" class="btn">Undo last box</button>
+        <button id="clear-boxes" class="btn">Remove all boxes</button>
+      </div>
+    </section>
+
+    <!-- pdf-lib builds the saved PDF from the page pictures -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/compromise@14.13.0/builds/compromise.min.js"></script>
+    <!-- exif-js: reads hidden camera and location data from JPEG photos for the redaction check -->
+    <script src="https://cdn.jsdelivr.net/npm/exif-js@2.3.0"></script>
+    <script>
+      /* =========================
+         JavaScript
+         ========================= */
+
+      const dropZone = document.getElementById("drop-zone");
+      const chooseFileBtn = document.getElementById("choose-file");
+      const fileInput = document.getElementById("file-input");
+      const sourceText = document.getElementById("source-text");
+      const scanBtn = document.getElementById("scan");
+      const clearBtn = document.getElementById("clear");
+      const status = document.getElementById("status");
+      const review = document.getElementById("review");
+      const extraTerm = document.getElementById("extra-term");
+      const addTermBtn = document.getElementById("add-term");
+      const termList = document.getElementById("term-list");
+      const findingList = document.getElementById("finding-list");
+      const preview = document.getElementById("preview");
+      const styleSelect = document.getElementById("style");
+      const output = document.getElementById("output");
+      const downloadBtn = document.getElementById("download");
+      const copyBtn = document.getElementById("copy");
+      const sourceLabel = document.getElementById("source-label");
+      const imageSection = document.getElementById("image-section");
+      const imageCanvas = document.getElementById("image-canvas");
+      const downloadImageBtn = document.getElementById("download-image");
+      const undoBoxBtn = document.getElementById("undo-box");
+      const clearBoxesBtn = document.getElementById("clear-boxes");
+      const pdfControls = document.getElementById("pdf-controls");
+      const prevPageBtn = document.getElementById("prev-page");
+      const nextPageBtn = document.getElementById("next-page");
+      const pageLabel = document.getElementById("page-label");
+      const pdfTerm = document.getElementById("pdf-term");
+      const addPdfTermBtn = document.getElementById("add-pdf-term");
+      const downloadPdfBtn = document.getElementById("download-pdf");
+
+      const state = {
+        fileName: "pasted-text.txt",
+        findings: [],
+        terms: [],
+        excluded: new Set(),
+        image: null,
+        boxes: [],
+        pages: [],
+        pageIndex: 0,
+      };
+
+      // Utility functions
+
+      function setStatus(message, isError = false) {
+        status.textContent = message;
+        status.className = isError ? "error" : "";
+      }
+
+      function resetState() {
+        state.fileName = "pasted-text.txt";
+        state.findings = [];
+        state.terms = [];
+        state.excluded.clear();
+      }
+
+      async function loadFile(file) {
+        hideCheck();
+        if (file.name.toLowerCase().endsWith(".pdf")) {
+          loadPdf(file);
+          return;
+        }
+        if (file.type.startsWith("image/")) {
+          loadImage(file);
+          return;
+        }
+        try {
+          const text = await file.text();
+          if (text.includes("\u0000")) {
+            setStatus("This file appears to be binary and cannot be processed.", true);
+            return;
+          }
+          sourceText.value = text;
+          state.fileName = file.name;
+          // Positions go stale when the text changes
+          review.hidden = true;
+          output.value = "";
+          state.findings = [];
+          state.excluded.clear();
+          // A text file replaces any loaded image
+          state.image = null;
+          state.boxes = [];
+          imageSection.hidden = true;
+          imageCanvas.width = 0;
+          state.pages = [];
+          state.pageIndex = 0;
+          pdfControls.hidden = true;
+          downloadImageBtn.hidden = false;
+          sourceLabel.hidden = false;
+          sourceText.hidden = false;
+          scanBtn.hidden = false;
+          setStatus(
+            "Loaded " + file.name + " (" + text.length + " characters)."
+          );
+          checkTextFile(text);
+        } catch (error) {
+          setStatus("Failed to read the file: " + error.message, true);
+        }
+      }
+
+      /* =========================
+         Redaction checker
+         Runs when a file is loaded and reports data that is still there:
+         text hidden under black boxes, metadata, comments, form values,
+         attachments and unapplied redaction marks. It cannot see everything.
+         ========================= */
+
+      const checkReport = document.getElementById("check-report");
+      const checkSummary = document.getElementById("check-summary");
+      const checkList = document.getElementById("check-list");
+      const checkNote = document.getElementById("check-note");
+
+      function hideCheck() {
+        checkReport.hidden = true;
+        checkList.replaceChildren();
+      }
+
+      // findings: [{ level: "problem" | "check" | "note", text }]
+      function showCheck(findings, note) {
+        checkList.replaceChildren();
+        const labels = { problem: "Problem", check: "Check", note: "Note" };
+        for (const f of findings) {
+          const li = document.createElement("li");
+          li.className = f.level;
+          const label = document.createElement("span");
+          label.className = "label";
+          label.textContent = labels[f.level];
+          li.append(label, f.text);
+          checkList.append(li);
+        }
+        const problems = findings.filter((f) => f.level === "problem").length;
+        const checks = findings.filter((f) => f.level === "check").length;
+        if (problems + checks === 0) {
+          checkSummary.textContent = "No leftover data was found by these checks.";
+        } else {
+          checkSummary.textContent =
+            problems + " problem(s) and " + checks + " item(s) to check were found in the file you loaded.";
+        }
+        checkNote.textContent = note;
+        checkReport.hidden = false;
+      }
+
+      function clip(text, length = 80) {
+        const one = text.replace(/\s+/g, " ").trim();
+        return one.length > length ? one.slice(0, length) + "..." : one;
+      }
+
+      // Text files: markers that show earlier redaction, and data still visible
+      function checkTextFile(text) {
+        const findings = [];
+        const markers = (text.match(/\[(?:REDACTED|redacted|Redacted)[^\]]*\]|█{2,}/gu) || []).length;
+        const found = findSensitive(text, []);
+        if (markers > 0) {
+          findings.push({ level: "note", text: markers + " existing redaction marker(s) found." });
+        }
+        if (found.length > 0) {
+          const types = [...new Set(found.map((f) => f.type))].join(", ");
+          findings.push({
+            level: markers > 0 ? "problem" : "check",
+            text: found.length + " item(s) that look sensitive are still visible (" + types + "). Press the find button to review them.",
+          });
+        }
+        showCheck(findings, "This check only looks for patterns such as emails and numbers. It cannot tell what else is sensitive.");
+      }
+
+      // Images: metadata that travels with the picture
+      async function checkImageFile(file) {
+        const findings = [];
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const ascii = (from, to) => String.fromCharCode(...bytes.slice(from, to));
+        if (bytes[0] === 0xff && bytes[1] === 0xd8 && window.EXIF) {
+          const tags = EXIF.readFromBinaryFile(bytes.buffer) || {};
+          const names = {
+            Make: "camera make", Model: "camera model", Software: "software",
+            DateTimeOriginal: "capture date", DateTime: "edit date", Artist: "artist",
+            Copyright: "copyright", ImageDescription: "description", UserComment: "comment",
+            GPSLatitude: "GPS location", HostComputer: "computer",
+          };
+          const present = Object.keys(names).filter((k) => tags[k] !== undefined && tags[k] !== "");
+          if (tags.GPSLatitude !== undefined) {
+            findings.push({ level: "problem", text: "The photo contains GPS coordinates, which show where it was taken." });
+          }
+          const others = present.filter((k) => k !== "GPSLatitude").map((k) => names[k]);
+          if (others.length > 0) {
+            findings.push({ level: "check", text: "Camera metadata is present: " + others.join(", ") + "." });
+          }
+          let xmp = false;
+          for (let i = 0; i < Math.min(bytes.length - 30, 200000); i++) {
+            if (bytes[i] === 0x68 && ascii(i, i + 28) === "http://ns.adobe.com/xap/1.0/") { xmp = true; break; }
+          }
+          if (xmp) findings.push({ level: "check", text: "XMP metadata is present, which may include editing history or names." });
+        } else if (ascii(1, 4) === "PNG") {
+          // Walk the PNG chunks looking for text and Exif data
+          const view = new DataView(bytes.buffer);
+          const found = [];
+          for (let pos = 8; pos + 8 <= bytes.length; ) {
+            const length = view.getUint32(pos);
+            const type = ascii(pos + 4, pos + 8);
+            if (["tEXt", "iTXt", "zTXt", "eXIf"].includes(type)) {
+              found.push(type === "eXIf" ? "Exif data" : ascii(pos + 8, pos + 8 + Math.min(length, 40)).split("\u0000")[0]);
+            }
+            if (type === "IEND") break;
+            pos += 12 + length;
+          }
+          if (found.length > 0) {
+            findings.push({ level: "check", text: "The PNG file carries hidden text fields: " + clip(found.join(", ")) + "." });
+          }
+        } else if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") {
+          const raw = ascii(12, Math.min(bytes.length, 4000));
+          if (raw.includes("EXIF") || raw.includes("XMP ")) {
+            findings.push({ level: "check", text: "The WebP file carries Exif or XMP metadata." });
+          }
+        }
+        if (findings.length === 0) {
+          findings.push({ level: "note", text: "No metadata was found in this image." });
+        }
+        showCheck(
+          findings,
+          "Redaction Studio saves a fresh image, so metadata is not copied to the result. The check cannot see faces, signatures or other content in the picture itself."
+        );
+      }
+
+      // Looks at the rendered page behind each character. Where the pixels are
+      // one flat colour, the character cannot be seen: it is either covered
+      // (a black box drawn over it) or drawn in the background colour.
+      function flatLook(image, x0, y0, x1, y1) {
+        x0 = Math.max(0, Math.floor(x0));
+        y0 = Math.max(0, Math.floor(y0));
+        x1 = Math.min(image.width, Math.ceil(x1));
+        y1 = Math.min(image.height, Math.ceil(y1));
+        if (x1 - x0 < 2 || y1 - y0 < 2) return null;
+        const bins = new Array(16).fill(0);
+        const lum = [];
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            const i = (y * image.width + x) * 4;
+            const l = 0.299 * image.data[i] + 0.587 * image.data[i + 1] + 0.114 * image.data[i + 2];
+            lum.push(l);
+            bins[Math.min(15, Math.floor(l / 16))]++;
+          }
+        }
+        let seen = 0;
+        let middle = 0;
+        while (seen + bins[middle] < lum.length / 2) seen += bins[middle++];
+        const centre = middle * 16 + 8;
+        const different = lum.filter((l) => Math.abs(l - centre) > 40).length;
+        if (different / lum.length >= 0.02) return "visible";
+        return centre < 200 ? "covered" : "invisible";
+      }
+
+      function hiddenText(textContent, viewport, image) {
+        const ruler = document.createElement("canvas").getContext("2d");
+        const runs = [];
+        for (const item of textContent.items) {
+          if (typeof item.str !== "string" || !item.str.trim()) continue;
+          const [a, b, c, d, e, f] = item.transform;
+          const m = viewport.transform;
+          const along = [m[0] * a + m[2] * b, m[1] * a + m[3] * b];
+          const up = [m[0] * c + m[2] * d, m[1] * c + m[3] * d];
+          const origin = [m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
+          const height = Math.hypot(...up) || 1;
+          const width = item.width * viewport.scale;
+          const alongLength = Math.hypot(...along) || 1;
+          const u = [along[0] / alongLength, along[1] / alongLength];
+          const v = [up[0] / height, up[1] / height];
+          const family = textContent.styles?.[item.fontName]?.fontFamily || "sans-serif";
+          ruler.font = `100px "${item.fontName}", ${family}`;
+          const full = ruler.measureText(item.str).width || 1;
+          // One look per character; spaces are skipped
+          const looks = [];
+          for (let i = 0; i < item.str.length; i++) {
+            if (!item.str[i].trim()) { looks.push(null); continue; }
+            const from = (ruler.measureText(item.str.slice(0, i)).width / full) * width;
+            const to = (ruler.measureText(item.str.slice(0, i + 1)).width / full) * width;
+            const inset = (to - from) * 0.15;
+            const xs = [];
+            const ys = [];
+            for (const s of [from + inset, to - inset]) {
+              for (const h of [height * 0.1, height * 0.7]) {
+                xs.push(origin[0] + u[0] * s + v[0] * h);
+                ys.push(origin[1] + u[1] * s + v[1] * h);
+              }
+            }
+            looks.push(flatLook(image, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)));
+          }
+          // Group neighbouring characters that share the same flat look
+          let current = null;
+          const close = () => {
+            if (current && current.count >= (current.kind === "covered" ? 2 : 3)) {
+              runs.push({ kind: current.kind, text: item.str.slice(current.start, current.end + 1) });
+            }
+            current = null;
+          };
+          looks.forEach((look, i) => {
+            if (look === null) return;
+            if (look === "covered" || look === "invisible") {
+              if (current && current.kind !== look) close();
+              if (!current) current = { kind: look, start: i, end: i, count: 0 };
+              current.end = i;
+              current.count++;
+            } else {
+              close();
+            }
+          });
+          close();
+        }
+        return runs;
+      }
+
+      // pages: [{ hidden: [...], annotations: [...] }] gathered while loading
+      async function checkPdfFile(pdf, pages) {
+        const findings = [];
+        const covered = [];
+        const invisible = [];
+        pages.forEach((page, index) => {
+          for (const run of page.hidden) {
+            (run.kind === "covered" ? covered : invisible).push("page " + (index + 1) + ": \"" + clip(run.text) + "\"");
+          }
+        });
+        if (covered.length > 0) {
+          findings.push({
+            level: "problem",
+            text: "Text can still be copied from under a box or shape that hides it (" + covered.length + " place(s)): " + covered.slice(0, 5).join("; ") + (covered.length > 5 ? "; and more" : "") + ".",
+          });
+        }
+        if (invisible.length > 0) {
+          findings.push({
+            level: "check",
+            text: "Text is present that cannot be seen on the page, for example in the background colour (" + invisible.length + " place(s)): " + invisible.slice(0, 5).join("; ") + (invisible.length > 5 ? "; and more" : "") + ".",
+          });
+        }
+
+        // Annotations: unapplied redaction marks, comments and form values
+        const unapplied = [];
+        const comments = [];
+        const fields = [];
+        pages.forEach((page, index) => {
+          for (const a of page.annotations) {
+            const where = "page " + (index + 1);
+            if (a.subtype === "Redact") unapplied.push(where);
+            else if (a.subtype === "Widget" && a.fieldValue && String(a.fieldValue).trim() !== "" && a.fieldValue !== "Off") {
+              fields.push(where + ": " + (a.fieldName || "field"));
+            } else if (a.subtype !== "Link" && a.subtype !== "Popup" && a.subtype !== "Widget" && (a.contentsObj?.str || a.contents)) {
+              comments.push(where + ": \"" + clip(a.contentsObj?.str || a.contents, 50) + "\"");
+            }
+          }
+        });
+        if (unapplied.length > 0) {
+          findings.push({ level: "problem", text: unapplied.length + " redaction mark(s) were added to this PDF but never applied, so the text underneath is intact (" + unapplied.slice(0, 5).join(", ") + ")." });
+        }
+        if (comments.length > 0) {
+          findings.push({ level: "check", text: comments.length + " comment(s) or markup note(s): " + comments.slice(0, 4).join("; ") + "." });
+        }
+        if (fields.length > 0) {
+          findings.push({ level: "check", text: fields.length + " form field(s) hold a value: " + fields.slice(0, 5).join("; ") + "." });
+        }
+
+        // Document information, hidden XMP data and attached files
+        try {
+          const meta = await pdf.getMetadata();
+          const info = meta.info || {};
+          const personal = ["Title", "Author", "Subject", "Keywords"].filter((k) => info[k] && String(info[k]).trim());
+          if (personal.length > 0) {
+            findings.push({ level: "check", text: "Document properties are set: " + personal.map((k) => k.toLowerCase() + " \"" + clip(String(info[k]), 40) + "\"").join(", ") + "." });
+          }
+          const software = [...new Set(["Creator", "Producer"].filter((k) => info[k] && String(info[k]).trim()).map((k) => clip(String(info[k]), 40)))];
+          if (software.length > 0) {
+            findings.push({ level: "note", text: "Made with: " + software.join(" / ") + "." });
+          }
+          if (meta.metadata && typeof meta.metadata.getRaw === "function" && meta.metadata.getRaw().length > 0) {
+            findings.push({ level: "check", text: "XMP metadata is embedded in the file." });
+          }
+        } catch (error) {
+          findings.push({ level: "note", text: "The document properties could not be read." });
+        }
+        try {
+          const attachments = await pdf.getAttachments();
+          if (attachments && Object.keys(attachments).length > 0) {
+            findings.push({ level: "problem", text: "The PDF has attached file(s): " + clip(Object.keys(attachments).join(", ")) + "." });
+          }
+        } catch (error) {
+          // Not every file has attachments
+        }
+
+        if (findings.length === 0) {
+          findings.push({ level: "note", text: "Nothing hidden was found in this PDF." });
+        }
+        showCheck(
+          findings,
+          "Redaction Studio saves only page pictures, so none of this is copied to the redacted PDF. The check cannot see content inside images or scanned pages."
+        );
+      }
+
+      /* =========================
+         Image redaction
+         ========================= */
+
+      async function loadImage(file) {
+        try {
+          const bitmap = await createImageBitmap(file);
+          state.image = bitmap;
+          state.boxes = [];
+          imageCanvas.width = bitmap.width;
+          imageCanvas.height = bitmap.height;
+          // The text workflow is replaced by the image workflow
+          review.hidden = true;
+          output.value = "";
+          sourceLabel.hidden = true;
+          sourceText.hidden = true;
+          imageSection.hidden = false;
+          state.pages = [];
+          state.pageIndex = 0;
+          pdfControls.hidden = true;
+          downloadImageBtn.hidden = false;
+          scanBtn.hidden = true;
+          drawImage();
+          setStatus(
+            "Loaded " + file.name + " (" + bitmap.width + " x " + bitmap.height + " pixels)."
+          );
+          await checkImageFile(file).catch((error) => console.error("Redaction check failed", error));
+        } catch (error) {
+          setStatus("Failed to load the image: " + error.message, true);
+        }
+      }
+
+      /* =========================
+         PDF redaction
+         Each page is rendered to a bitmap and edited with the same image
+         canvas as the image workflow. The saved PDF is made only of the
+         page pictures, so no hidden text survives.
+         ========================= */
+
+      async function loadPdf(file) {
+        try {
+          setStatus("Loading the PDF, this can take a moment...");
+          const base = "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.449";
+          const pdfjs = await import(base + "/build/pdf.min.mjs");
+          pdfjs.GlobalWorkerOptions.workerSrc = base + "/build/pdf.worker.mjs";
+          const pdf = await pdfjs.getDocument({
+            data: new Uint8Array(await file.arrayBuffer()),
+            wasmUrl: base + "/wasm/",
+            cMapUrl: base + "/cmaps/",
+            cMapPacked: true,
+            standardFontDataUrl: base + "/standard_fonts/",
+          }).promise;
+          const pages = [];
+          const noTextPages = [];
+          const checkPages = [];
+          for (let n = 1; n <= pdf.numPages; n++) {
+            const page = await pdf.getPage(n);
+            const viewport = page.getViewport({ scale: 2 });
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            const context = canvas.getContext("2d");
+            await page.render({ canvasContext: context, viewport }).promise;
+            const textContent = await page.getTextContent();
+            // For the redaction check
+            // A failed check must never stop the file from loading
+            const forCheck = { hidden: [], annotations: [] };
+            try {
+              forCheck.hidden = hiddenText(textContent, viewport, context.getImageData(0, 0, canvas.width, canvas.height));
+              forCheck.annotations = await page.getAnnotations();
+            } catch (error) {
+              console.error("Redaction check failed on page " + n, error);
+            }
+            checkPages.push(forCheck);
+            const pageText = textContent.items.map((item) => item.str).join(" ");
+            const names = document.getElementById("suggest-names").checked ? nameTerms(pageText) : [];
+            const found = pdfBoxes(textContent, viewport, [...state.terms, ...names]);
+            pages.push({
+              bitmap: await createImageBitmap(canvas),
+              boxes: found.boxes,
+              textContent,
+              viewport,
+              hasText: found.hasText,
+              width: viewport.width / 2,
+              height: viewport.height / 2,
+            });
+            if (!found.hasText) noTextPages.push(n);
+            setStatus("Rendered page " + n + " of " + pdf.numPages + "...");
+          }
+          state.pages = pages;
+          state.pageIndex = 0;
+          // Start the page workflow from a clean slate
+          state.image = null;
+          state.boxes = [];
+          review.hidden = true;
+          output.value = "";
+          sourceLabel.hidden = true;
+          sourceText.hidden = true;
+          imageSection.hidden = false;
+          pdfControls.hidden = false;
+          downloadImageBtn.hidden = true;
+          scanBtn.hidden = true;
+          const total = pages.reduce((sum, p) => sum + p.boxes.length, 0);
+          let message = "Loaded " + file.name + " (" + pages.length + " pages). " + total + " box(es) added.";
+          if (noTextPages.length > 0) {
+            message += " Page(s) " + noTextPages.join(", ") + " have no readable text and must be checked by hand.";
+          }
+          setStatus(message + " Check every page before sharing.");
+          showPage(0);
+          await checkPdfFile(pdf, checkPages).catch((error) => console.error("Redaction check failed", error));
+        } catch (error) {
+          setStatus("Failed to load the PDF: " + error.message, true);
+        }
+      }
+
+      // Shows one page in the image canvas. Edits on the page being left
+      // are stored back into state.pages first (not on the very first call).
+      function showPage(index) {
+        if (state.image && state.pages[state.pageIndex]) {
+          state.pages[state.pageIndex].boxes = state.boxes;
+        }
+        state.pageIndex = index;
+        const page = state.pages[index];
+        state.image = page.bitmap;
+        state.boxes = page.boxes;
+        imageCanvas.width = page.bitmap.width;
+        imageCanvas.height = page.bitmap.height;
+        drawImage();
+        pageLabel.textContent = "Page " + (index + 1) + " of " + state.pages.length;
+        prevPageBtn.disabled = index === 0;
+        nextPageBtn.disabled = index === state.pages.length - 1;
+      }
+
+      prevPageBtn.addEventListener("click", () => showPage(state.pageIndex - 1));
+      nextPageBtn.addEventListener("click", () => showPage(state.pageIndex + 1));
+
+      addPdfTermBtn.addEventListener("click", () => {
+        const value = pdfTerm.value.trim();
+        if (!value) return;
+        const term = { value, type: "Your term" };
+        state.terms.push(term);
+        let added = 0;
+        for (const page of state.pages) {
+          // Only this term, so boxes the user removed do not come back
+          const all = pdfBoxes(page.textContent, page.viewport, [term], (m) => m.fromTerm);
+          for (const box of all.boxes) {
+            const seen = page.boxes.some(
+              (b) => b.x === box.x && b.y === box.y && b.w === box.w && b.h === box.h
+            );
+            if (!seen) {
+              page.boxes.push(box);
+              added++;
+            }
+          }
+        }
+        drawImage();
+        pdfTerm.value = "";
+        setStatus(added + " new box(es) added. Check every page before sharing.");
+      });
+
+      downloadPdfBtn.addEventListener("click", async () => {
+        try {
+          // Store the current page's edits before exporting
+          if (state.image && state.pages[state.pageIndex]) {
+            state.pages[state.pageIndex].boxes = state.boxes;
+          }
+          const doc = await PDFLib.PDFDocument.create();
+          for (const page of state.pages) {
+            const canvas = document.createElement("canvas");
+            canvas.width = page.bitmap.width;
+            canvas.height = page.bitmap.height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(page.bitmap, 0, 0);
+            ctx.fillStyle = "#000000";
+            for (const box of page.boxes) {
+              ctx.fillRect(box.x, box.y, box.w, box.h);
+            }
+            const png = canvas.toDataURL("image/png");
+            const image = await doc.embedPng(png);
+            const pdfPage = doc.addPage([page.width, page.height]);
+            pdfPage.drawImage(image, { x: 0, y: 0, width: page.width, height: page.height });
+          }
+          const bytes = await doc.save();
+          const blob = new Blob([bytes], { type: "application/pdf" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "redacted.pdf";
+          a.click();
+          URL.revokeObjectURL(url);
+          setStatus("Redacted PDF downloaded. Check every page before sharing.");
+        } catch (error) {
+          setStatus("Failed to save the PDF: " + error.message, true);
+        }
+      });
+
+      // Draws the image plus every box. The optional draft box is drawn
+      // while a drag is still in progress. Boxes are { x, y, w, h } in
+      // image pixels, filled with solid black so nothing shows through.
+      function drawImage(draft) {
+        const ctx = imageCanvas.getContext("2d");
+        ctx.clearRect(0, 0, imageCanvas.width, imageCanvas.height);
+        if (state.image) {
+          ctx.drawImage(state.image, 0, 0);
+        }
+        ctx.fillStyle = "#000000";
+        const boxes = draft ? state.boxes.concat([draft]) : state.boxes;
+        for (const box of boxes) {
+          ctx.fillRect(box.x, box.y, box.w, box.h);
+        }
+      }
+
+      // Screen position to image pixels
+      function imagePoint(event) {
+        const r = imageCanvas.getBoundingClientRect();
+        return {
+          x: ((event.clientX - r.left) * imageCanvas.width) / r.width,
+          y: ((event.clientY - r.top) * imageCanvas.height) / r.height,
+        };
+      }
+
+      // Converts a drag into an integer box clamped to the canvas. Works
+      // in any drag direction. Returns null for boxes smaller than 3px.
+      function boxFromDrag(x0, y0, x1, y1) {
+        const x = Math.max(0, Math.floor(Math.min(x0, x1)));
+        const y = Math.max(0, Math.floor(Math.min(y0, y1)));
+        const right = Math.min(imageCanvas.width, Math.ceil(Math.max(x0, x1)));
+        const bottom = Math.min(imageCanvas.height, Math.ceil(Math.max(y0, y1)));
+        const w = right - x;
+        const h = bottom - y;
+        if (w < 3 || h < 3) return null;
+        return { x, y, w, h };
+      }
+
+      let drag = null;
+      let activePointer = null;
+
+      imageCanvas.addEventListener("pointerdown", (event) => {
+        if (!state.image) return;
+        event.preventDefault();
+        imageCanvas.setPointerCapture(event.pointerId);
+        activePointer = event.pointerId;
+        const p = imagePoint(event);
+        drag = { startX: p.x, startY: p.y };
+      });
+
+      imageCanvas.addEventListener("pointermove", (event) => {
+        if (!drag || event.pointerId !== activePointer) return;
+        event.preventDefault();
+        const p = imagePoint(event);
+        drawImage(boxFromDrag(drag.startX, drag.startY, p.x, p.y));
+      });
+
+      imageCanvas.addEventListener("pointerup", (event) => {
+        if (!drag || event.pointerId !== activePointer) return;
+        const p = imagePoint(event);
+        const box = boxFromDrag(drag.startX, drag.startY, p.x, p.y);
+        drag = null;
+        activePointer = null;
+        if (box) {
+          state.boxes.push(box);
+        } else {
+          // A click without dragging removes the topmost box under the pointer
+          const index = state.boxes.findLastIndex(
+            (b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h
+          );
+          if (index >= 0) state.boxes.splice(index, 1);
+        }
+        drawImage();
+      });
+
+      imageCanvas.addEventListener("pointercancel", (event) => {
+        if (!drag || event.pointerId !== activePointer) return;
+        drag = null;
+        activePointer = null;
+        drawImage();
+      });
+
+      undoBoxBtn.addEventListener("click", () => {
+        state.boxes.pop();
+        drawImage();
+      });
+
+      clearBoxesBtn.addEventListener("click", () => {
+        state.boxes = [];
+        drawImage();
+      });
+
+      downloadImageBtn.addEventListener("click", () => {
+        drawImage();
+        imageCanvas.toBlob((blob) => {
+          if (!blob) {
+            setStatus("Image export failed.", true);
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "redacted.png";
+          a.click();
+          URL.revokeObjectURL(url);
+        }, "image/png");
+      });
+
+      /* =========================
+         Detectors (written and tested separately: change with care)
+         findSensitive(text, terms) returns [{ type, start, end, value }],
+         sorted by position. Overlapping matches are combined.
+         ========================= */
+
+      const digitsOf = (s) => s.replace(/\D/g, "");
+
+      // Luhn checksum used by payment cards
+      function passesLuhn(value) {
+        const digits = digitsOf(value);
+        if (digits.length < 13 || digits.length > 19) return false;
+        let sum = 0;
+        for (let i = 0; i < digits.length; i++) {
+          let n = Number(digits[digits.length - 1 - i]);
+          if (i % 2 === 1) n = n * 2 > 9 ? n * 2 - 9 : n * 2;
+          sum += n;
+        }
+        return sum % 10 === 0;
+      }
+
+      // IBAN check: move the first four characters to the end, then mod 97
+      function passesIban(value) {
+        const compact = value.replace(/\s/g, "").toUpperCase();
+        if (compact.length < 15 || compact.length > 34) return false;
+        let remainder = 0;
+        for (const char of compact.slice(4) + compact.slice(0, 4)) {
+          for (const digit of String(parseInt(char, 36))) remainder = (remainder * 10 + Number(digit)) % 97;
+        }
+        return remainder === 1;
+      }
+
+      function looksLikePhone(value) {
+        const count = digitsOf(value).length;
+        // Dates such as 2026-03-05 or 05.03.2026 are not phone numbers
+        if (/^\d{4}[-. ]\d{2}[-. ]\d{2}$|^\d{2}[-. ]\d{2}[-. ]\d{4}$/.test(value)) return false;
+        return count >= 7 && count <= 15 && (/^[+(0]/.test(value) || /\d[-. )]+\d/.test(value));
+      }
+
+      // Earlier entries win when two matches overlap
+      const DETECTORS = [
+        { type: "Email", pattern: /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu },
+        { type: "Web address", pattern: /\bhttps?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]]/gi },
+        { type: "IBAN", pattern: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/g, check: passesIban },
+        { type: "Payment card", pattern: /\b\d(?:[ -]?\d){12,18}\b/g, check: passesLuhn },
+        { type: "IP address", pattern: /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g },
+        { type: "IP address", pattern: /(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?)(?![\w:])/gi },
+        { type: "National Insurance number", pattern: /\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D]\b/gi },
+        { type: "US social security number", pattern: /\b\d{3}-\d{2}-\d{4}\b/g },
+        { type: "Postcode", pattern: /\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b/g },
+        { type: "Phone number", pattern: /(?<![\w.])(?:\+\d{1,3}[-. ]?)?(?:\(\d{1,5}\)[-. ]?)?\d{2,5}(?:[-. ]?\d{2,5}){1,4}(?![\w]|\.\d)/g, check: looksLikePhone },
+        { type: "Long number", pattern: /\b\d{6,}\b/g },
+      ];
+
+      const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      // terms: extra words or names the user (or name detection) wants removed
+      function findSensitive(text, terms = []) {
+        const found = [];
+        // Overlapping matches are combined, so nothing is left half removed:
+        // a name found inside an email address must not leave "@example.com" behind
+        const collect = (type, pattern, check, fromTerm = false) => {
+          for (const match of text.matchAll(pattern)) {
+            if (check && !check(match[0])) continue;
+            let start = match.index;
+            let end = start + match[0].length;
+            const hits = found.filter((f) => start < f.end && end > f.start);
+            if (hits.length === 1 && hits[0].start <= start && hits[0].end >= end) {
+              hits[0].fromTerm ||= fromTerm;
+              continue;
+            }
+            let label = type;
+            let longest = end - start;
+            let includesTerm = fromTerm;
+            for (const hit of hits) {
+              if (hit.end - hit.start > longest) [label, longest] = [hit.type, hit.end - hit.start];
+              includesTerm ||= hit.fromTerm;
+              found.splice(found.indexOf(hit), 1);
+            }
+            start = Math.min(start, ...hits.map((h) => h.start));
+            end = Math.max(end, ...hits.map((h) => h.end));
+            found.push({ type: label, start, end, value: text.slice(start, end), fromTerm: includesTerm });
+          }
+        };
+        // Longest first, so "Ann Smith" is matched before "Ann"
+        for (const { value, type } of [...terms].sort((a, b) => b.value.length - a.value.length)) {
+          const words = value.trim().split(/\s+/).filter(Boolean).map(escapeRegex);
+          if (!words.length) continue;
+          collect(type, new RegExp(`(?<![\\p{L}\\p{N}])${words.join("\\s+")}(?![\\p{L}\\p{N}])`, "giu"), null, true);
+        }
+        for (const { type, pattern, check } of DETECTORS) collect(type, pattern, check);
+        return found.sort((a, b) => a.start - b.start);
+      }
+
+      // Event handlers
+
+      chooseFileBtn.addEventListener("click", () => fileInput.click());
+
+      fileInput.addEventListener("change", (e) => {
+        if (e.target.files.length > 0) {
+          loadFile(e.target.files[0]);
+        }
+        e.target.value = "";
+      });
+
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("dragover");
+      });
+
+      dropZone.addEventListener("dragleave", () => {
+        dropZone.classList.remove("dragover");
+      });
+
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragover");
+        if (e.dataTransfer.files.length > 0) {
+          loadFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      clearBtn.addEventListener("click", () => {
+        hideCheck();
+        sourceText.value = "";
+        resetState();
+        review.hidden = true;
+        output.value = "";
+        status.textContent = "";
+        status.className = "";
+        // Also reset the image workflow
+        state.image = null;
+        state.boxes = [];
+        state.pages = [];
+        state.pageIndex = 0;
+        imageSection.hidden = true;
+        imageCanvas.width = 0;
+        pdfControls.hidden = true;
+        downloadImageBtn.hidden = false;
+        sourceLabel.hidden = false;
+        sourceText.hidden = false;
+        scanBtn.hidden = false;
+      });
+
+      /* =========================
+         Name suggestions (written and tested separately: change with care)
+         nameTerms(text) returns [{ value, type: "Name" }] using the compromise
+         library. English only, and it will miss some names.
+         ========================= */
+
+      function nameTerms(text) {
+        if (!window.nlp) return [];
+        const skip = new Set(["he", "she", "they", "him", "her", "his", "hers", "them", "mr", "mrs", "ms", "miss", "dr", "prof", "sir"]);
+        const names = new Set();
+        const add = (value) => {
+          if (value.length > 1 && !skip.has(value.toLowerCase())) names.add(value);
+        };
+        for (const raw of window.nlp(text).people().out("array")) {
+          const name = raw
+            .replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "")
+            .replace(/['’]s$/i, "");
+          add(name);
+          // Also catch later mentions by first name or surname alone
+          for (const part of name.split(/\s+/)) {
+            const word = part.replace(/\.$/, "");
+            if (word.length > 2 && /^\p{Lu}/u.test(word)) add(word);
+          }
+        }
+        return [...names].map((value) => ({ value, type: "Name" }));
+      }
+
+      /* =========================
+         PDF match positions (written and tested separately: change with care)
+         pdfBoxes(textContent, viewport, terms) returns { boxes, matches, hasText }
+         boxes are { x, y, w, h } in rendered-page pixels.
+         ========================= */
+
+      function pdfBoxes(textContent, viewport, terms = [], wanted = () => true) {
+        // Join the page's text items into one string, remembering where each starts
+        let text = "";
+        const spans = [];
+        let previous = null;
+        for (const item of textContent.items) {
+          if (typeof item.str !== "string") continue;
+          if (previous && item.str && !text.endsWith(" ") && !text.endsWith("\n") && !item.str.startsWith(" ")) {
+            // Add a space only where there is a visible gap on the same line
+            const size = Math.hypot(item.transform[0], item.transform[1]) || 10;
+            const gap = item.transform[4] - (previous.transform[4] + previous.width);
+            const sameLine = Math.abs(item.transform[5] - previous.transform[5]) < size / 2;
+            if (!sameLine || gap > size * 0.15) text += " ";
+          }
+          spans.push({ item, start: text.length, end: text.length + item.str.length });
+          text += item.str;
+          if (item.hasEOL) text += "\n";
+          if (item.str) previous = item;
+        }
+
+        const ruler = document.createElement("canvas").getContext("2d");
+        const boxes = [];
+        const matches = findSensitive(text, terms).filter(wanted);
+        for (const match of matches) {
+          for (const { item, start, end } of spans) {
+            if (match.start >= end || match.end <= start || !item.str) continue;
+            const [a, b, c, d, e, f] = item.transform;
+            const m = viewport.transform;
+            // Combine the page viewport with the item's own transform
+            const along = [m[0] * a + m[2] * b, m[1] * a + m[3] * b];
+            const up = [m[0] * c + m[2] * d, m[1] * c + m[3] * d];
+            const origin = [m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
+            const alongLength = Math.hypot(...along) || 1;
+            const height = Math.hypot(...up);
+            const width = item.width * viewport.scale;
+            const u = [along[0] / alongLength, along[1] / alongLength];
+            const v = [up[0] / (height || 1), up[1] / (height || 1)];
+
+            // Estimate where the match sits using relative character widths
+            const family = textContent.styles?.[item.fontName]?.fontFamily || "sans-serif";
+            // Prefer the page's own font, which pdf.js registers while rendering
+            ruler.font = `100px "${item.fontName}", ${family}`;
+            const full = ruler.measureText(item.str).width || 1;
+            const from = ruler.measureText(item.str.slice(0, Math.max(0, match.start - start))).width / full;
+            const to = ruler.measureText(item.str.slice(0, Math.min(item.str.length, match.end - start))).width / full;
+            // Pad generously: covering a little too much is safer than too little
+            const pad = height * 0.4 + width * 0.015;
+            const s0 = Math.max(-height * 0.2, from * width - pad);
+            const s1 = Math.min(width + height * 0.2, to * width + pad);
+
+            const xs = [];
+            const ys = [];
+            for (const s of [s0, s1]) {
+              for (const h of [-height * 0.35, height * 1.1]) {
+                xs.push(origin[0] + u[0] * s + v[0] * h);
+                ys.push(origin[1] + u[1] * s + v[1] * h);
+              }
+            }
+            const x = Math.max(0, Math.floor(Math.min(...xs)));
+            const y = Math.max(0, Math.floor(Math.min(...ys)));
+            boxes.push({ x, y, w: Math.ceil(Math.max(...xs)) - x, h: Math.ceil(Math.max(...ys)) - y });
+          }
+        }
+        return { boxes, matches, hasText: text.trim().length > 0 };
+      }
+
+      /* =========================
+         Review list and preview
+         ========================= */
+
+      function keyOf(f) {
+        return f.type + "|" + f.value;
+      }
+
+      function scan() {
+        if (sourceText.value.trim() === "") {
+          review.hidden = true;
+          output.value = "";
+          setStatus("Type or load some text first.");
+          return;
+        }
+        const names = document.getElementById("suggest-names").checked ? nameTerms(sourceText.value) : [];
+        state.findings = findSensitive(sourceText.value, [...state.terms, ...names]);
+        review.hidden = false;
+        renderReview();
+        setStatus(
+          state.findings.length +
+            " item(s) found. Detection is not perfect - read the preview."
+        );
+      }
+
+      function renderReview() {
+        findingList.textContent = "";
+
+        // Group findings by type
+        const groups = new Map();
+        for (const f of state.findings) {
+          if (!groups.has(f.type)) groups.set(f.type, []);
+          groups.get(f.type).push(f);
+        }
+
+        for (const [type, items] of groups) {
+          const heading = document.createElement("h4");
+          heading.textContent = type;
+          findingList.appendChild(heading);
+
+          // One checkbox row per different value, with an occurrence count
+          const byValue = new Map();
+          for (const f of items) {
+            const key = keyOf(f);
+            if (!byValue.has(key)) byValue.set(key, { value: f.value, count: 0 });
+            byValue.get(key).count++;
+          }
+
+          for (const [key, entry] of byValue) {
+            const row = document.createElement("div");
+            row.className = "finding-row";
+
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = !state.excluded.has(key);
+            checkbox.addEventListener("change", () => {
+              if (checkbox.checked) {
+                state.excluded.delete(key);
+              } else {
+                state.excluded.add(key);
+              }
+              renderPreview();
+            });
+
+            const label = document.createElement("span");
+            label.textContent = entry.value + " (" + entry.count + "x)";
+
+            row.appendChild(checkbox);
+            row.appendChild(label);
+            findingList.appendChild(row);
+          }
+        }
+
+        termList.textContent = "";
+        for (let i = 0; i < state.terms.length; i++) {
+          const term = state.terms[i];
+          const row = document.createElement("li");
+          row.className = "term-row";
+
+          const text = document.createElement("span");
+          text.textContent = term.value;
+
+          const deleteBtn = document.createElement("button");
+          deleteBtn.className = "btn";
+          deleteBtn.textContent = "Delete";
+          deleteBtn.addEventListener("click", () => {
+            state.terms.splice(i, 1);
+            scan();
+          });
+
+          row.appendChild(text);
+          row.appendChild(deleteBtn);
+          termList.appendChild(row);
+        }
+
+        renderPreview();
+      }
+
+      function renderPreview() {
+        preview.textContent = "";
+        const text = sourceText.value;
+        let cursor = 0;
+        for (const f of state.findings) {
+          if (f.start > cursor) {
+            preview.appendChild(
+              document.createTextNode(text.slice(cursor, f.start))
+            );
+          }
+          if (state.excluded.has(keyOf(f))) {
+            preview.appendChild(document.createTextNode(f.value));
+          } else {
+            const mark = document.createElement("mark");
+            mark.textContent = f.value;
+            preview.appendChild(mark);
+          }
+          cursor = f.end;
+        }
+        if (cursor < text.length) {
+          preview.appendChild(document.createTextNode(text.slice(cursor)));
+        }
+        renderOutput();
+      }
+
+      // Builds the redacted text from the pieces between findings plus a
+      // replacement for each finding that is not excluded.
+      function redactedText() {
+        const text = sourceText.value;
+        const style = styleSelect.value;
+        // Same value always gets the same number, numbered per type
+        const labelNumbers = new Map();
+        const typeCounters = new Map();
+        let result = "";
+        let cursor = 0;
+        for (const f of state.findings) {
+          if (state.excluded.has(keyOf(f))) continue;
+          result += text.slice(cursor, f.start);
+          if (style === "block") {
+            // Fixed length so the value length is not revealed
+            result += "\u2588\u2588\u2588\u2588\u2588\u2588";
+          } else {
+            const key = keyOf(f).toLowerCase();
+            if (!labelNumbers.has(key)) {
+              const n = (typeCounters.get(f.type) || 0) + 1;
+              typeCounters.set(f.type, n);
+              labelNumbers.set(key, n);
+            }
+            result += "[" + f.type + " " + labelNumbers.get(key) + "]";
+          }
+          cursor = f.end;
+        }
+        result += text.slice(cursor);
+        return result;
+      }
+
+      function renderOutput() {
+        output.value = redactedText();
+      }
+
+      function addTerm() {
+        const value = extraTerm.value.trim();
+        if (value === "") return;
+        if (state.terms.some((t) => t.value === value)) return;
+        state.terms.push({ value: value, type: "Your term" });
+        extraTerm.value = "";
+        scan();
+      }
+
+      scanBtn.addEventListener("click", scan);
+
+      document.getElementById("suggest-names").addEventListener("change", () => {
+        if (!review.hidden) scan();
+      });
+
+      addTermBtn.addEventListener("click", addTerm);
+
+      styleSelect.addEventListener("change", renderOutput);
+
+      downloadBtn.addEventListener("click", () => {
+        // Never reuse the original file name: it may contain a person's name
+        const dot = state.fileName.lastIndexOf(".");
+        const extension = dot === -1 ? ".txt" : state.fileName.slice(dot);
+        const blob = new Blob([output.value], {
+          type: "text/plain;charset=utf-8",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "redacted" + extension;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(output.value);
+          setStatus("Copied.");
+        } catch (error) {
+          setStatus("Copy failed: " + error.message, true);
+        }
+      });
+
+      extraTerm.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          addTerm();
+        }
+      });
+
+      // Positions go stale when the text changes
+      sourceText.addEventListener("input", () => {
+        review.hidden = true;
+        output.value = "";
+        state.findings = [];
+      });
+    </script>
+  </body>
+</html>

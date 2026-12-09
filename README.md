@@ -140,6 +140,7 @@ Navigate to [https://virtualarchitectures.github.io/Browser-Tools/](https://virt
 
 ### Web Privacy & Security
 
+- **[Redaction Studio](redaction-studio.html)** — checks each file you load for leftover data (text hidden under black boxes, metadata, comments, unapplied redaction marks), then finds emails, phone numbers, payment cards, bank and ID numbers, IP addresses, postcodes, suggested names, and your own terms, review them, and remove them from text; black out areas of images; and redact PDFs, which are saved as flattened page images so no hidden text survives. Detection is not exhaustive, so check results before sharing. Dependencies: `pdf.js` `pdf-lib` `Compromise`
 - **[Browser Fingerprint Viewer](browser-fingerprint.html)** — view browser fingerprint data that websites can collect including canvas fingerprinting, WebGL info, audio context, detected fonts, and device characteristics
 - **[Cookie & Storage Analysis](cookie-storage-analysis.html)** — examine all data websites can store on your device including cookies, localStorage, sessionStorage, IndexedDB, cache storage, and service workers with detailed analysis
 - **[Packet Analyzer](packet-analyzer.html)** — analyse pcap and pcapng network capture files with protocol breakdown charts, packet timeline, top talkers, and conversation tracking. Dependencies: `Chart.js`
