@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Markdown to PDF</title>
+    <style>
+      /* =========================
+         CSS Styles
+         ========================= */
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family:
+          Helvetica,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Arial,
+          sans-serif;
+        line-height: 1.6;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+        color: #24292e;
+        background: #ffffff;
+      }
+      h1 {
+        border-bottom: 1px solid #eaecef;
+        padding-bottom: 0.3em;
+        margin-top: 0;
+        font-size: 32px;
+        font-weight: 600;
+      }
+      .back-link {
+        display: inline-block;
+        margin-bottom: 16px;
+        color: #0366d6;
+        text-decoration: none;
+        font-size: 14px;
+      }
+      .back-link:hover {
+        text-decoration: underline;
+      }
+      .btn {
+        background: #fafbfc;
+        color: #24292e;
+        padding: 8px 12px;
+        border-radius: 6px;
+        border: 1px solid rgba(27, 31, 35, 0.15);
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 20px;
+        font-family: inherit;
+      }
+      .btn:hover {
+        background: #f3f4f6;
+      }
+      .btn.primary {
+        background: #0366d6;
+        color: #fff;
+      }
+      .btn.primary:hover {
+        background: #0256c5;
+      }
+      .btn:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      label.btn {
+        display: inline-block;
+        margin: 0;
+      }
+      input[type="file"] {
+        display: none;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      .toolbar label.setting {
+        font-size: 14px;
+        color: #586069;
+      }
+      .toolbar select.btn,
+      .toolbar input[type="number"].btn {
+        cursor: auto;
+      }
+      .toolbar input[type="number"].btn {
+        width: 80px;
+      }
+      .status {
+        font-size: 13px;
+        color: #586069;
+        margin-left: auto;
+      }
+      .editor-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      @media (max-width: 800px) {
+        .editor-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .pane-label {
+        font-size: 13px;
+        font-weight: 600;
+        color: #586069;
+        margin-bottom: 4px;
+      }
+      textarea {
+        width: 100%;
+        height: 560px;
+        padding: 12px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 13px;
+        resize: vertical;
+      }
+      textarea.dragover {
+        border-color: #0366d6;
+        background: #f6f8fa;
+      }
+      .preview {
+        height: 560px;
+        overflow: auto;
+        padding: 12px 16px;
+        border: 1px solid #e1e4e8;
+        border-radius: 6px;
+        background: #fff;
+      }
+
+      /* Rendered markdown (also used for the PDF source) */
+      .preview h1,
+      .preview h2 {
+        border-bottom: 1px solid #eaecef;
+        padding-bottom: 0.3em;
+      }
+      .preview h1 {
+        font-size: 28px;
+      }
+      .preview h2 {
+        font-size: 22px;
+      }
+      .preview h3 {
+        font-size: 18px;
+      }
+      .preview code {
+        background: #f6f8fa;
+        padding: 0.2em 0.4em;
+        border-radius: 3px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 85%;
+      }
+      .preview pre {
+        background: #f6f8fa;
+        padding: 12px;
+        border-radius: 6px;
+        overflow: auto;
+      }
+      .preview pre code {
+        background: none;
+        padding: 0;
+        font-size: 13px;
+      }
+      .preview blockquote {
+        margin: 0;
+        padding: 0 1em;
+        color: #586069;
+        border-left: 4px solid #e1e4e8;
+      }
+      .preview table {
+        border-collapse: collapse;
+      }
+      .preview th,
+      .preview td {
+        border: 1px solid #e1e4e8;
+        padding: 6px 12px;
+      }
+      .preview th {
+        background: #f6f8fa;
+      }
+      .preview hr {
+        border: none;
+        border-top: 1px solid #e1e4e8;
+      }
+      .preview a {
+        color: #0366d6;
+      }
+      .preview img {
+        max-width: 100%;
+      }
+      .error {
+        display: none;
+        background: #ffeef0;
+        border: 1px solid #fdaeb7;
+        color: #86181d;
+        padding: 10px 12px;
+        border-radius: 6px;
+        margin-bottom: 12px;
+        font-size: 14px;
+      }
+
+    </style>
+  </head>
+  <body>
+    <!-- =========================
+         HTML Structure
+         ========================= -->
+    <a href="index.html" class="back-link">← Back to Browser Tools</a>
+    <h1>Markdown to PDF</h1>
+
+    <div class="toolbar">
+      <label class="btn" for="file-input">Open .md file</label>
+      <input type="file" id="file-input" accept=".md,.markdown,.txt,text/markdown,text/plain" />
+      <label class="setting" for="paper-size">Paper size</label>
+      <select id="paper-size" class="btn">
+        <option value="a4">A4</option>
+        <option value="letter">Letter</option>
+      </select>
+      <label class="setting" for="margin">Margin (mm)</label>
+      <input type="number" id="margin" class="btn" value="15" min="0" max="50" />
+      <button class="btn primary" id="download-btn">Download PDF</button>
+      <button class="btn" id="clear-btn">Clear</button>
+      <span class="status" id="status" aria-live="polite"></span>
+    </div>
+
+    <div class="error" id="error" role="alert"></div>
+
+    <div class="editor-grid">
+      <div>
+        <div class="pane-label">Markdown</div>
+        <textarea id="editor" aria-label="Markdown source" spellcheck="false"></textarea>
+      </div>
+      <div>
+        <div class="pane-label">Preview</div>
+        <div class="preview" id="preview" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <!-- Dependencies: markdown-it renders Markdown; html2pdf.js (bundles html2canvas + jsPDF) builds the PDF -->
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/markdown-it/13.0.1/markdown-it.min.js"
+      integrity="sha512-SYfDUYPg5xspsG6OOpXU366G8SZsdHOhqk/icdrYJ2E/WKZxPxze7d2HD3AyXpT7U22PZ5y74xRpqZ6A2bJ+kQ=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    ></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"
+      integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    ></script>
+
+    <script>
+      /* =========================
+         JavaScript
+         ========================= */
+
+      // State variables
+      const $ = (id) => document.getElementById(id);
+      const editor = $("editor");
+      const preview = $("preview");
+      const statusEl = $("status");
+      const errorEl = $("error");
+      const downloadBtn = $("download-btn");
+      let filename = "document";
+
+      // Paper widths in mm (portrait), used to size the render target
+      const PAPER = { a4: { w: 210, h: 297 }, letter: { w: 215.9, h: 279.4 } };
+
+      const SAMPLE = `# Markdown to PDF
+
+Write or paste Markdown on the left, then download it as a PDF.
+
+## Formatting
+
+**Bold**, *italic*, ~~strikethrough~~ and \`inline code\`.
+
+- Bullet one
+- Bullet two
+
+1. First
+2. Second
+
+> A blockquote
+
+| Name | Value |
+| ---- | ----- |
+| a    | 1     |
+| b    | 2     |
+
+\`\`\`js
+const greeting = "hello";
+\`\`\`
+`;
+
+      // markdown-it with raw HTML disabled so pasted Markdown cannot inject markup
+      const md = window.markdownit ? window.markdownit({ html: false, linkify: true }) : null;
+
+      // Utility functions
+      function showError(msg) {
+        errorEl.textContent = msg;
+        errorEl.style.display = "block";
+      }
+      function clearError() {
+        errorEl.style.display = "none";
+      }
+      function setStatus(msg) {
+        statusEl.textContent = msg;
+      }
+
+      function render() {
+        if (!md) return;
+        preview.innerHTML = md.render(editor.value);
+      }
+
+      // Event handlers
+      function loadFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          editor.value = reader.result;
+          filename = file.name.replace(/\.[^.]+$/, "") || "document";
+          clearError();
+          render();
+          setStatus("Loaded " + file.name);
+        };
+        reader.onerror = () => showError("Could not read that file.");
+        reader.readAsText(file);
+      }
+
+      const contentMm = (paper, margin) => (paper.w - margin * 2) * (96 / 25.4);
+
+      async function downloadPdf() {
+        clearError();
+        if (!window.html2pdf || !md) {
+          showError("The PDF libraries failed to load. Check your connection and reload the page.");
+          return;
+        }
+        if (!editor.value.trim()) {
+          showError("Enter some Markdown first.");
+          return;
+        }
+
+        const paper = PAPER[$("paper-size").value];
+        const margin = Math.min(Math.max(parseFloat($("margin").value) || 0, 0), 50);
+
+        // Build a detached element whose width matches the printable area, so the
+        // content is laid out at the final page width. It carries the .preview class
+        // for typography, with the box styling reset. html2pdf renders a clone of it.
+        const stage = document.createElement("div");
+        stage.className = "preview";
+        stage.style.cssText =
+          "width:" + contentMm(paper, margin) + "px;height:auto;overflow:visible;border:none;padding:0;font-size:14px;";
+        stage.innerHTML = md.render(editor.value);
+
+        downloadBtn.disabled = true;
+        setStatus("Generating PDF...");
+        try {
+          await html2pdf()
+            .set({
+              margin: margin,
+              filename: filename + ".pdf",
+              image: { type: "jpeg", quality: 0.98 },
+              html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+              jsPDF: { unit: "mm", format: $("paper-size").value, orientation: "portrait" },
+              pagebreak: { mode: ["css", "legacy"], avoid: ["pre", "blockquote", "tr", "img", "h1", "h2", "h3"] },
+            })
+            .from(stage)
+            .save();
+          setStatus("PDF downloaded");
+        } catch (err) {
+          console.error(err);
+          showError("Failed to generate PDF: " + err.message);
+          setStatus("");
+        } finally {
+          downloadBtn.disabled = false;
+        }
+      }
+
+      // Initialization
+      if (!md) showError("The Markdown library failed to load. Check your connection and reload the page.");
+
+      editor.addEventListener("input", render);
+      $("file-input").addEventListener("change", (e) => {
+        loadFile(e.target.files[0]);
+        e.target.value = "";
+      });
+      $("clear-btn").addEventListener("click", () => {
+        editor.value = "";
+        filename = "document";
+        render();
+        setStatus("");
+      });
+      downloadBtn.addEventListener("click", downloadPdf);
+
+      // Drag and drop a file onto the editor
+      editor.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        editor.classList.add("dragover");
+      });
+      editor.addEventListener("dragleave", () => editor.classList.remove("dragover"));
+      editor.addEventListener("drop", (e) => {
+        e.preventDefault();
+        editor.classList.remove("dragover");
+        loadFile(e.dataTransfer.files[0]);
+      });
+
+      editor.value = SAMPLE;
+      render();
+    </script>
+  </body>
+</html>

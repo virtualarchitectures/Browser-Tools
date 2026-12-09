@@ -42,6 +42,7 @@ Navigate to [https://virtualarchitectures.github.io/Browser-Tools/](https://virt
 - **[OCR Reader](ocr-reader.html)** — extract text from images and PDF files using optical character recognition with side-by-side preview. Dependencies: `Tesseract.js` `pdf.js`
 - **[Markdown Editor](markdown-editor.html)** — write Markdown with a live side-by-side preview (headings, lists, tables, code, links), load `.md` files, and export as Markdown or standalone HTML
 - **[Semantic Document Search](semantic-search.html)** — index PDF, DOCX, text, Markdown, HTML, CSV, and JSON files or whole folders and search them by meaning and keyword, with page numbers, row-by-row CSV and TSV search, similar-passage lookup, result export, and an optional saved index. Documents stay in your browser; the embedding model is downloaded from Hugging Face on first use. Dependencies: `Transformers.js` `pdf.js` `JSZip`
+- **[Markdown to PDF](markdown-to-pdf.html)** — convert Markdown to a downloadable PDF with live preview, A4/Letter paper size and margin options. Dependencies: `markdown-it` `html2pdf.js`
 
 ### Glitch
 
