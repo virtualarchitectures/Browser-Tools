@@ -172,362 +172,68 @@
 
     <div id="results"></div>
 
-    <script>
-      /* =========================
-         JavaScript
-         ========================= */
+    <script id="worker-source" type="text/plain">
+// Background worker: runs all model inference so the page stays responsive.
+let audio16k = null; // mono 16 kHz samples for the current job
+let segments = []; // speech regions, then speaker turns, in seconds
+let cancelRequested = false;
+let tf = null;
+let asrPipeline = null;
+let asrModelId = null;
 
-      // State variables
-      let audio16k = null; // Float32Array of mono audio at 16000 Hz
-      let sourceName = "recording"; // name of the loaded file, used for export names
-      let lastThreshold = 0.5; // similarity threshold used for the latest run
+class CancelledError extends Error {}
 
-      const dropzone = document.getElementById("dropzone");
-      const fileInput = document.getElementById("file");
-      const statusLine = document.getElementById("status");
-      const errorBox = document.getElementById("error");
-      const waveformCanvas = document.getElementById("waveform");
-      const detectBtn = document.getElementById("detect-btn");
-      const thresholdInput = document.getElementById("threshold");
-      const results = document.getElementById("results");
+function post(message) {
+  self.postMessage(message);
+}
+function enterStage(id, detail) {
+  post({ type: "stage", id, detail });
+}
+// fraction is 0 to 1 for the current stage, or null when the length is unknown
+function setProgress(fraction, detail) {
+  post({ type: "progress", fraction, detail });
+}
+function megabytes(bytes) {
+  return (bytes / 1048576).toFixed(1) + " MB";
+}
+function nextTick() {
+  return new Promise((resolve) => setTimeout(resolve));
+}
+function checkCancelled() {
+  if (cancelRequested) throw new CancelledError("Cancelled");
+}
+// Yield so that a Cancel message can be received, then stop if one arrived
+async function checkpoint() {
+  await nextTick();
+  checkCancelled();
+}
+async function getTf() {
+  if (!tf) tf = await import(TRANSFORMERS_URL);
+  return tf;
+}
+// The WebAssembly runtime reports running out of memory by throwing a bare number
+function describeError(error) {
+  if (typeof error === "number") {
+    return "The speech model ran out of memory (code " + error + "). Try a shorter recording or close other tabs.";
+  }
+  return (error && error.message) || String(error);
+}
 
-      // Utility functions
-      function showStatus(text) { statusLine.textContent = text; }
-      function showError(message) {
-        errorBox.textContent = "Error: " + message;
-        errorBox.classList.add("visible");
-        showStatus("Processing failed");
-      }
-      function clearError() {
-        errorBox.classList.remove("visible");
-        errorBox.textContent = "";
-      }
-      function pad2(n) { return String(n).padStart(2, "0"); }
-
-      // Clear the speaker turns, table, legend and export buttons
-      function clearResults() {
-        segments = [];
-        activeRow = -1;
-        results.textContent = "";
-        document.getElementById("legend").textContent = "";
-        document.getElementById("export-bar").hidden = true;
-        if (audio16k) drawWaveform();
-      }
-
-      // =========================
-      // PROGRESS: stages, bar, elapsed time, estimate, cancel, locked controls
-      // =========================
-      const progressPanel = document.getElementById("progress-panel");
-      const stagesList = document.getElementById("stages");
-      const progressBar = document.getElementById("progress-bar");
-      const progressFill = document.getElementById("progress-fill");
-      const progressDetail = document.getElementById("progress-detail");
-      const progressTime = document.getElementById("progress-time");
-      const cancelBtn = document.getElementById("cancel-btn");
-      const baseTitle = document.title;
-      const lockedControls = ["threshold", "speaker-count", "transcribe-check", "asr-model", "file"];
-      let busy = false;
-      let cancelRequested = false;
-      let progressRun = null; // { stages: [{ id, label, el }], index, startedAt, stageStartedAt, timer }
-
-      class CancelledError extends Error {}
-
-      // Seconds to m:ss
-      function formatDuration(seconds) {
-        const total = Math.max(0, Math.round(seconds));
-        return Math.floor(total / 60) + ":" + pad2(total % 60);
-      }
-
-      function formatRemaining(seconds) {
-        return seconds < 60 ? "less than a minute" : "about " + Math.round(seconds / 60) + " min";
-      }
-
-      function megabytes(bytes) {
-        return (bytes / 1048576).toFixed(1) + " MB";
-      }
-
-      // Lock the settings and the file picker while something is running
-      function setBusy(value) {
-        busy = value;
-        for (const id of lockedControls) document.getElementById(id).disabled = value;
-        detectBtn.disabled = value || !audio16k;
-        dropzone.classList.toggle("busy", value);
-        document.querySelector('label[for="file"]').classList.toggle("disabled", value);
-      }
-
-      function updateStageMarks() {
-        progressRun.stages.forEach((stage, i) => {
-          const state = i < progressRun.index ? "done" : i === progressRun.index ? "active" : "waiting";
-          stage.el.className = state === "waiting" ? "" : state;
-          stage.el.setAttribute("aria-label", stage.label + ", " + (state === "done" ? "finished" : state === "active" ? "in progress" : "waiting"));
-          if (state === "active") stage.el.setAttribute("aria-current", "step");
-          else stage.el.removeAttribute("aria-current");
-        });
-      }
-
-      function updateElapsed() {
-        if (progressRun) progressTime.textContent = "Elapsed " + formatDuration((Date.now() - progressRun.startedAt) / 1000);
-      }
-
-      // Show the panel with one numbered step per entry of stageList: [{ id, label }].
-      // cancellable controls whether the Cancel button is shown.
-      function startProgress(stageList, cancellable) {
-        cancelRequested = false;
-        cancelBtn.hidden = !cancellable;
-        cancelBtn.disabled = false;
-        cancelBtn.textContent = "Cancel";
-        stagesList.textContent = "";
-        const stages = stageList.map((s) => {
-          const el = document.createElement("li");
-          el.textContent = s.label;
-          stagesList.appendChild(el);
-          return { id: s.id, label: s.label, el };
-        });
-        progressRun = { stages, index: -1, startedAt: Date.now(), stageStartedAt: Date.now(), timer: setInterval(updateElapsed, 1000) };
-        progressPanel.hidden = false;
-        updateStageMarks();
-        updateElapsed();
-        setProgress(null, "Starting ...");
-      }
-
-      // Move on to a stage; earlier stages are marked finished
-      function enterStage(id, detail) {
-        if (!progressRun) return;
-        const index = progressRun.stages.findIndex((s) => s.id === id);
-        if (index < 0) return;
-        progressRun.index = index;
-        progressRun.stageStartedAt = Date.now();
-        updateStageMarks();
-        setProgress(null, detail || "");
-      }
-
-      // fraction is 0 to 1 for the current stage, or null when the length is unknown
-      function setProgress(fraction, detail) {
-        if (!progressRun) return;
-        let text = detail;
-        if (fraction === null) {
-          progressBar.classList.add("indeterminate");
-          progressBar.removeAttribute("aria-valuenow");
-          progressFill.style.width = "";
-          document.title = baseTitle;
-        } else {
-          const percent = Math.min(100, Math.max(0, Math.round(fraction * 100)));
-          progressBar.classList.remove("indeterminate");
-          progressFill.style.width = percent + "%";
-          progressBar.setAttribute("aria-valuenow", String(percent));
-          const stageSeconds = (Date.now() - progressRun.stageStartedAt) / 1000;
-          text += " - " + percent + "%";
-          if (fraction >= 0.05 && fraction < 1 && stageSeconds >= 8) {
-            text += ", " + formatRemaining((stageSeconds * (1 - fraction)) / fraction) + " left";
-          }
-          document.title = percent + "% " + baseTitle;
-        }
-        progressDetail.textContent = cancelRequested ? "Cancelling after the current step ..." : text;
-        updateElapsed();
-      }
-
-      // Hide the panel; returns how many seconds the run took
-      function endProgress() {
-        if (!progressRun) return 0;
-        clearInterval(progressRun.timer);
-        const seconds = (Date.now() - progressRun.startedAt) / 1000;
-        progressRun = null;
-        progressPanel.hidden = true;
-        document.title = baseTitle;
-        return seconds;
-      }
-
-      cancelBtn.addEventListener("click", () => {
-        cancelRequested = true;
-        cancelBtn.disabled = true;
-        cancelBtn.textContent = "Cancelling ...";
-        progressDetail.textContent = "Cancelling after the current step ...";
-      });
-
-      function checkCancelled() {
-        if (cancelRequested) throw new CancelledError("Cancelled");
-      }
-
-      // Returns a progress_callback for transformers.js that shows model download progress
-      function downloadReporter(label) {
-        const files = new Map();
-        let best = 0;
-        return (event) => {
-          if (!event || !event.file) return;
-          if (event.status === "progress" && event.total) {
-            files.set(event.file, { loaded: event.loaded, total: event.total });
-          } else if (event.status === "done" && files.has(event.file)) {
-            const f = files.get(event.file);
-            files.set(event.file, { loaded: f.total, total: f.total });
-          } else {
-            return;
-          }
-          let loaded = 0;
-          let total = 0;
-          for (const f of files.values()) {
-            loaded += f.loaded;
-            total += f.total;
-          }
-          if (loaded >= total) {
-            setProgress(null, "Preparing " + label + " ...");
-          } else {
-            best = Math.max(best, loaded / total); // never move the bar backwards
-            setProgress(best, "Downloading " + label + ": " + megabytes(loaded) + " of " + megabytes(total));
-          }
-        };
-      }
-
-      // STEP 1: decoding, mono mixing and 16 kHz resampling
-      async function prepareAudio(file) {
-        if (busy) return; // ignore files dropped while something is running
-        if (!(file.type.startsWith("audio/") || file.type.startsWith("video/"))) {
-          showError("Please choose an audio or video file.");
-          return;
-        }
-        clearError();
-        showStatus("Loading " + file.name + " ...");
-        setBusy(true);
-        startProgress([{ id: "decode", label: "Load audio" }], false);
-        enterStage("decode", "Reading " + file.name + " (" + megabytes(file.size) + ")");
-
-        try {
-          await nextTick();
-          const buffer = await file.arrayBuffer();
-          setProgress(null, "Decoding audio. Long recordings can take a while.");
-          await nextTick();
-          const ctx = new AudioContext();
-          const decoded = await ctx.decodeAudioData(buffer);
-          ctx.close();
-
-          // Mix down to mono, then resample to 16000 Hz
-          setProgress(null, "Mixing to mono and resampling to 16 kHz");
-          await nextTick();
-          const monoSamples = mixToMono(decoded);
-          const duration = decoded.duration;
-          const resampled = await renderMonoAt16k(monoSamples, decoded.sampleRate);
-          audio16k = resampled;
-          sourceName = file.name;
-          loadPlayer(file);
-
-          // STEP 2 prep: clear any previous results (the detect button is enabled below)
-          clearResults();
-
-          // Duration as mm:ss, plus the original sample rate
-          const mm = Math.floor(duration / 60);
-          const ss = Math.floor(duration % 60);
-          showStatus(
-            `Selected: ${file.name} — duration ${mm}:${pad2(ss)}, sample rate ${decoded.sampleRate} Hz`,
-          );
-
-          drawWaveform();
-        } catch (error) {
-          showError(describeError(error));
-        }
-        endProgress();
-        setBusy(false);
-      }
-
-      function mixToMono(decoded) {
-        const channels = decoded.numberOfChannels;
-        const length = decoded.length;
-        // Cache the channel arrays up front instead of calling getChannelData per sample
-        const data = [];
-        for (let ch = 0; ch < channels; ch++) data.push(decoded.getChannelData(ch));
-        const mono = new Float32Array(length);
-        for (let i = 0; i < length; i++) {
-          let sum = 0;
-          for (let ch = 0; ch < channels; ch++) {
-            sum += data[ch][i];
-          }
-          mono[i] = sum / channels;
-        }
-        return mono;
-      }
-
-      async function renderMonoAt16k(mono, originalRate) {
-        // Render through an OfflineAudioContext set to 16000 Hz, which
-        // resamples the source buffer at the original rate.
-        const targetRate = 16000;
-        const targetLength = Math.floor((mono.length / originalRate) * targetRate);
-        const off = new OfflineAudioContext(1, targetLength, targetRate);
-        const srcBuffer = new AudioBuffer({ numberOfChannels: 1, length: mono.length, sampleRate: originalRate });
-        srcBuffer.copyToChannel(mono, 0);
-        const src = off.createBufferSource();
-        src.buffer = srcBuffer;
-        src.connect(off.destination);
-        src.start(0);
-        const rendered = await off.startRendering();
-        return rendered.getChannelData(0);
-      }
-
-      // Waveform drawing: min/max per pixel column, coloured by speaker when known
-      function drawWaveform() {
-        const width = waveformCanvas.parentElement.clientWidth || 0;
-        const height = 80;
-        waveformCanvas.width = width;
-        waveformCanvas.height = height;
-        const ctx2d = waveformCanvas.getContext("2d");
-        ctx2d.clearRect(0, 0, width, height);
-
-        if (!audio16k || audio16k.length === 0) {
-          ctx2d.fillStyle = "#586069";
-          ctx2d.font = "14px Helvetica";
-          ctx2d.textAlign = "center";
-          ctx2d.fillText("No audio loaded yet", width / 2, height / 2);
-          return;
-        }
-
-        const duration = audio16k.length / 16000;
-        const mid = height / 2;
-        for (let x = 0; x < width; x++) {
-          const start = Math.floor((x / width) * audio16k.length);
-          const end = Math.floor(((x + 1) / width) * audio16k.length);
-          let min = 0;
-          let max = 0;
-          for (let i = start; i < end && i < audio16k.length; i++) {
-            const v = audio16k[i];
-            if (v < min) min = v;
-            if (v > max) max = v;
-          }
-          const t = ((x + 0.5) / width) * duration;
-          const seg = segments.find((s) => s.speaker !== undefined && t >= s.start && t <= s.end);
-          ctx2d.fillStyle = seg ? speakerColour(seg.speaker) : "#c8cdd2";
-          const yTop = mid - max * mid;
-          const yBottom = mid - min * mid;
-          ctx2d.fillRect(x, Math.min(yTop, yBottom), 1, Math.max(1, Math.abs(max - min) * mid));
-        }
-      }
-
-      // STEP 2: speaker segmentation (pyannote model via transformers.js)
       const TRANSFORMERS_URL =
         "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
       const SEGMENTATION_MODEL = "onnx-community/pyannote-segmentation-3.0";
       let segmentationModel = null;
       let segmentationProcessor = null;
-      let segments = []; // [{ id, start, end, confidence }] in seconds
 
       async function loadSegmentationModel() {
         if (segmentationModel) return;
         setProgress(null, "Loading the speech detection library and model ...");
-        const tf = await import(TRANSFORMERS_URL);
+        const tf = await getTf();
         const options = { progress_callback: downloadReporter("speech detection model") };
         segmentationProcessor = await tf.AutoProcessor.from_pretrained(SEGMENTATION_MODEL, options);
         segmentationModel = await tf.AutoModelForAudioFrameClassification.from_pretrained(SEGMENTATION_MODEL, options);
       }
 
-      // Let the page repaint (status text, progress) between heavy steps
-      function nextTick() {
-        return new Promise((resolve) => setTimeout(resolve));
-      }
-
-      // Turn a thrown value into a readable message. The WebAssembly runtime reports
-      // running out of memory by throwing a bare number rather than an Error.
-      function describeError(error) {
-        if (typeof error === "number") {
-          return "The speech model ran out of memory (code " + error + "). Try a shorter recording or close other tabs.";
-        }
-        return (error && error.message) || String(error);
-      }
 
       // The segmentation model is run on windows of this length, because a single pass
       // over a long recording needs more memory than WebAssembly can allocate.
@@ -546,8 +252,7 @@
         const found = [];
         for (let w = 0; w < windowCount; w++) {
           setProgress(w / windowCount, "Finding where people speak: part " + (w + 1) + " of " + windowCount);
-          await nextTick();
-          checkCancelled();
+          await checkpoint();
           const from = w * windowLength;
           const to = w === windowCount - 1 ? audio16k.length : from + windowLength;
           const part = audio16k.slice(from, to);
@@ -582,7 +287,7 @@
       async function loadEmbeddingModel() {
         if (embeddingModel) return;
         setProgress(null, "Loading the voice analysis model ...");
-        const tf = await import(TRANSFORMERS_URL);
+        const tf = await getTf();
         const options = { progress_callback: downloadReporter("voice analysis model") };
         embeddingProcessor = await tf.AutoProcessor.from_pretrained(EMBEDDING_MODEL, options);
         embeddingModel = await tf.AutoModel.from_pretrained(EMBEDDING_MODEL, options);
@@ -802,8 +507,7 @@
           if (chunks[i].end - chunks[i].start < MIN_EMBED_SECONDS) continue;
           if (i % 5 === 0) {
             setProgress(i / chunks.length, "Listening to voices: " + (i + 1) + " of " + chunks.length + " short clips");
-            await nextTick();
-            checkCancelled();
+            await checkpoint();
           }
           embs.push(await embedSegment(chunks[i]));
           kept.push(chunks[i]);
@@ -851,6 +555,395 @@
         }
         for (const chunk of chunks) chunk.speaker = order.get(chunk.speaker);
         segments = mergeSpeakerTurns(chunks, MAX_MERGE_GAP);
+      }
+
+      async function loadAsr(modelId) {
+        if (asrPipeline && asrModelId === modelId) return;
+        setProgress(null, "Loading the speech recognition model ...");
+        const tf = await getTf();
+        asrPipeline = await tf.pipeline("automatic-speech-recognition", modelId, {
+          dtype: { encoder_model: "fp32", decoder_model_merged: "q8" },
+          progress_callback: downloadReporter("speech recognition model"),
+        });
+        asrModelId = modelId;
+      }
+
+      // Transcribe each turn separately so the text belongs to one speaker
+      async function transcribeSegments(modelId) {
+        enterStage("transcribe", "Loading the speech recognition model ...");
+        await loadAsr(modelId);
+        const run = segments;
+        const rate = 16000;
+        // Progress is measured in seconds of audio, since long turns take longer
+        const totalSeconds = run.reduce((sum, s) => sum + (s.end - s.start), 0) || 1;
+        let doneSeconds = 0;
+        for (let i = 0; i < run.length; i++) {
+          setProgress(doneSeconds / totalSeconds, "Writing down turn " + (i + 1) + " of " + run.length);
+          await checkpoint();
+          const seg = run[i];
+          doneSeconds += seg.end - seg.start;
+          const from = Math.max(0, Math.floor((seg.start - 0.1) * rate));
+          const to = Math.min(audio16k.length, Math.floor((seg.end + 0.1) * rate));
+          const output = await asrPipeline(audio16k.slice(from, to), { chunk_length_s: 30, stride_length_s: 5 });
+          seg.text = (output.text || "").trim();
+          post({ type: "text", index: i, text: seg.text });
+        }
+      }
+
+      // Returns a progress_callback for transformers.js that shows model download progress
+      function downloadReporter(label) {
+        const files = new Map();
+        let best = 0;
+        return (event) => {
+          if (!event || !event.file) return;
+          if (event.status === "progress" && event.total) {
+            files.set(event.file, { loaded: event.loaded, total: event.total });
+          } else if (event.status === "done" && files.has(event.file)) {
+            const f = files.get(event.file);
+            files.set(event.file, { loaded: f.total, total: f.total });
+          } else {
+            return;
+          }
+          let loaded = 0;
+          let total = 0;
+          for (const f of files.values()) {
+            loaded += f.loaded;
+            total += f.total;
+          }
+          if (loaded >= total) {
+            setProgress(null, "Preparing " + label + " ...");
+          } else {
+            best = Math.max(best, loaded / total); // never move the bar backwards
+            setProgress(best, "Downloading " + label + ": " + megabytes(loaded) + " of " + megabytes(total));
+          }
+        };
+      }
+
+self.onmessage = async (event) => {
+  const m = event.data;
+  if (m.type === "cancel") {
+    cancelRequested = true;
+    return;
+  }
+  if (m.type !== "run") return;
+  cancelRequested = false;
+  audio16k = m.audio;
+  segments = [];
+  let phase = "diarise";
+  try {
+    await runDiarisation(m.threshold, m.speakerCount);
+    post({ type: "diarised", segments });
+    if (m.transcribe && segments.length > 0) {
+      phase = "transcribe";
+      await transcribeSegments(m.asrModel);
+    }
+    post({ type: "done", result: "ok", phase });
+  } catch (error) {
+    post({ type: "done", result: error instanceof CancelledError ? "cancelled" : "error", phase, message: describeError(error) });
+  } finally {
+    audio16k = null;
+  }
+};
+    </script>
+    <script>
+      /* =========================
+         JavaScript
+         ========================= */
+
+      // State variables
+      let audio16k = null; // Float32Array of mono audio at 16000 Hz
+      let sourceName = "recording"; // name of the loaded file, used for export names
+      let lastThreshold = 0.5; // similarity threshold used for the latest run
+
+      const dropzone = document.getElementById("dropzone");
+      const fileInput = document.getElementById("file");
+      const statusLine = document.getElementById("status");
+      const errorBox = document.getElementById("error");
+      const waveformCanvas = document.getElementById("waveform");
+      const detectBtn = document.getElementById("detect-btn");
+      const thresholdInput = document.getElementById("threshold");
+      const results = document.getElementById("results");
+
+      // Utility functions
+      function showStatus(text) { statusLine.textContent = text; }
+      function showError(message) {
+        errorBox.textContent = "Error: " + message;
+        errorBox.classList.add("visible");
+        showStatus("Processing failed");
+      }
+      function clearError() {
+        errorBox.classList.remove("visible");
+        errorBox.textContent = "";
+      }
+      function pad2(n) { return String(n).padStart(2, "0"); }
+
+      // Clear the speaker turns, table, legend and export buttons
+      function clearResults() {
+        segments = [];
+        activeRow = -1;
+        results.textContent = "";
+        document.getElementById("legend").textContent = "";
+        document.getElementById("export-bar").hidden = true;
+        if (audio16k) drawWaveform();
+      }
+
+      // =========================
+      // PROGRESS: stages, bar, elapsed time, estimate, cancel, locked controls
+      // =========================
+      const progressPanel = document.getElementById("progress-panel");
+      const stagesList = document.getElementById("stages");
+      const progressBar = document.getElementById("progress-bar");
+      const progressFill = document.getElementById("progress-fill");
+      const progressDetail = document.getElementById("progress-detail");
+      const progressTime = document.getElementById("progress-time");
+      const cancelBtn = document.getElementById("cancel-btn");
+      const baseTitle = document.title;
+      const lockedControls = ["threshold", "speaker-count", "transcribe-check", "asr-model", "file"];
+      let busy = false;
+      let cancelRequested = false;
+      let progressRun = null; // { stages: [{ id, label, el }], index, startedAt, stageStartedAt, timer }
+
+      // Seconds to m:ss
+      function formatDuration(seconds) {
+        const total = Math.max(0, Math.round(seconds));
+        return Math.floor(total / 60) + ":" + pad2(total % 60);
+      }
+
+      function formatRemaining(seconds) {
+        return seconds < 60 ? "less than a minute" : "about " + Math.round(seconds / 60) + " min";
+      }
+
+      function megabytes(bytes) {
+        return (bytes / 1048576).toFixed(1) + " MB";
+      }
+
+      // Lock the settings and the file picker while something is running
+      function setBusy(value) {
+        busy = value;
+        for (const id of lockedControls) document.getElementById(id).disabled = value;
+        detectBtn.disabled = value || !audio16k;
+        dropzone.classList.toggle("busy", value);
+        document.querySelector('label[for="file"]').classList.toggle("disabled", value);
+      }
+
+      function updateStageMarks() {
+        progressRun.stages.forEach((stage, i) => {
+          const state = i < progressRun.index ? "done" : i === progressRun.index ? "active" : "waiting";
+          stage.el.className = state === "waiting" ? "" : state;
+          stage.el.setAttribute("aria-label", stage.label + ", " + (state === "done" ? "finished" : state === "active" ? "in progress" : "waiting"));
+          if (state === "active") stage.el.setAttribute("aria-current", "step");
+          else stage.el.removeAttribute("aria-current");
+        });
+      }
+
+      function updateElapsed() {
+        if (progressRun) progressTime.textContent = "Elapsed " + formatDuration((Date.now() - progressRun.startedAt) / 1000);
+      }
+
+      // Show the panel with one numbered step per entry of stageList: [{ id, label }].
+      // cancellable controls whether the Cancel button is shown.
+      function startProgress(stageList, cancellable) {
+        cancelRequested = false;
+        cancelBtn.hidden = !cancellable;
+        cancelBtn.disabled = false;
+        cancelBtn.textContent = "Cancel";
+        stagesList.textContent = "";
+        const stages = stageList.map((s) => {
+          const el = document.createElement("li");
+          el.textContent = s.label;
+          stagesList.appendChild(el);
+          return { id: s.id, label: s.label, el };
+        });
+        progressRun = { stages, index: -1, startedAt: Date.now(), stageStartedAt: Date.now(), timer: setInterval(updateElapsed, 1000) };
+        progressPanel.hidden = false;
+        updateStageMarks();
+        updateElapsed();
+        setProgress(null, "Starting ...");
+      }
+
+      // Move on to a stage; earlier stages are marked finished
+      function enterStage(id, detail) {
+        if (!progressRun) return;
+        const index = progressRun.stages.findIndex((s) => s.id === id);
+        if (index < 0) return;
+        progressRun.index = index;
+        progressRun.stageStartedAt = Date.now();
+        updateStageMarks();
+        setProgress(null, detail || "");
+      }
+
+      // fraction is 0 to 1 for the current stage, or null when the length is unknown
+      function setProgress(fraction, detail) {
+        if (!progressRun) return;
+        let text = detail;
+        if (fraction === null) {
+          progressBar.classList.add("indeterminate");
+          progressBar.removeAttribute("aria-valuenow");
+          progressFill.style.width = "";
+          document.title = baseTitle;
+        } else {
+          const percent = Math.min(100, Math.max(0, Math.round(fraction * 100)));
+          progressBar.classList.remove("indeterminate");
+          progressFill.style.width = percent + "%";
+          progressBar.setAttribute("aria-valuenow", String(percent));
+          const stageSeconds = (Date.now() - progressRun.stageStartedAt) / 1000;
+          text += " - " + percent + "%";
+          if (fraction >= 0.05 && fraction < 1 && stageSeconds >= 8) {
+            text += ", " + formatRemaining((stageSeconds * (1 - fraction)) / fraction) + " left";
+          }
+          document.title = percent + "% " + baseTitle;
+        }
+        progressDetail.textContent = cancelRequested ? "Cancelling after the current step ..." : text;
+        updateElapsed();
+      }
+
+      // Hide the panel; returns how many seconds the run took
+      function endProgress() {
+        if (!progressRun) return 0;
+        clearInterval(progressRun.timer);
+        const seconds = (Date.now() - progressRun.startedAt) / 1000;
+        progressRun = null;
+        progressPanel.hidden = true;
+        document.title = baseTitle;
+        return seconds;
+      }
+
+
+      // STEP 1: decoding, mono mixing and 16 kHz resampling
+      async function prepareAudio(file) {
+        if (busy) return; // ignore files dropped while something is running
+        if (!(file.type.startsWith("audio/") || file.type.startsWith("video/"))) {
+          showError("Please choose an audio or video file.");
+          return;
+        }
+        clearError();
+        showStatus("Loading " + file.name + " ...");
+        setBusy(true);
+        startProgress([{ id: "decode", label: "Load audio" }], false);
+        enterStage("decode", "Reading " + file.name + " (" + megabytes(file.size) + ")");
+
+        try {
+          await nextTick();
+          const buffer = await file.arrayBuffer();
+          setProgress(null, "Decoding audio. Long recordings can take a while.");
+          await nextTick();
+          const ctx = new AudioContext();
+          const decoded = await ctx.decodeAudioData(buffer);
+          ctx.close();
+
+          // Mix down to mono, then resample to 16000 Hz
+          setProgress(null, "Mixing to mono and resampling to 16 kHz");
+          await nextTick();
+          const monoSamples = mixToMono(decoded);
+          const duration = decoded.duration;
+          const resampled = await renderMonoAt16k(monoSamples, decoded.sampleRate);
+          audio16k = resampled;
+          sourceName = file.name;
+          loadPlayer(file);
+
+          // STEP 2 prep: clear any previous results (the detect button is enabled below)
+          clearResults();
+
+          // Duration as mm:ss, plus the original sample rate
+          const mm = Math.floor(duration / 60);
+          const ss = Math.floor(duration % 60);
+          showStatus(
+            `Selected: ${file.name} — duration ${mm}:${pad2(ss)}, sample rate ${decoded.sampleRate} Hz`,
+          );
+
+          drawWaveform();
+        } catch (error) {
+          showError(describeError(error));
+        }
+        endProgress();
+        setBusy(false);
+      }
+
+      function mixToMono(decoded) {
+        const channels = decoded.numberOfChannels;
+        const length = decoded.length;
+        // Cache the channel arrays up front instead of calling getChannelData per sample
+        const data = [];
+        for (let ch = 0; ch < channels; ch++) data.push(decoded.getChannelData(ch));
+        const mono = new Float32Array(length);
+        for (let i = 0; i < length; i++) {
+          let sum = 0;
+          for (let ch = 0; ch < channels; ch++) {
+            sum += data[ch][i];
+          }
+          mono[i] = sum / channels;
+        }
+        return mono;
+      }
+
+      async function renderMonoAt16k(mono, originalRate) {
+        // Render through an OfflineAudioContext set to 16000 Hz, which
+        // resamples the source buffer at the original rate.
+        const targetRate = 16000;
+        const targetLength = Math.floor((mono.length / originalRate) * targetRate);
+        const off = new OfflineAudioContext(1, targetLength, targetRate);
+        const srcBuffer = new AudioBuffer({ numberOfChannels: 1, length: mono.length, sampleRate: originalRate });
+        srcBuffer.copyToChannel(mono, 0);
+        const src = off.createBufferSource();
+        src.buffer = srcBuffer;
+        src.connect(off.destination);
+        src.start(0);
+        const rendered = await off.startRendering();
+        return rendered.getChannelData(0);
+      }
+
+      // Waveform drawing: min/max per pixel column, coloured by speaker when known
+      function drawWaveform() {
+        const width = waveformCanvas.parentElement.clientWidth || 0;
+        const height = 80;
+        waveformCanvas.width = width;
+        waveformCanvas.height = height;
+        const ctx2d = waveformCanvas.getContext("2d");
+        ctx2d.clearRect(0, 0, width, height);
+
+        if (!audio16k || audio16k.length === 0) {
+          ctx2d.fillStyle = "#586069";
+          ctx2d.font = "14px Helvetica";
+          ctx2d.textAlign = "center";
+          ctx2d.fillText("No audio loaded yet", width / 2, height / 2);
+          return;
+        }
+
+        const duration = audio16k.length / 16000;
+        const mid = height / 2;
+        for (let x = 0; x < width; x++) {
+          const start = Math.floor((x / width) * audio16k.length);
+          const end = Math.floor(((x + 1) / width) * audio16k.length);
+          let min = 0;
+          let max = 0;
+          for (let i = start; i < end && i < audio16k.length; i++) {
+            const v = audio16k[i];
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+          const t = ((x + 0.5) / width) * duration;
+          const seg = segments.find((s) => s.speaker !== undefined && t >= s.start && t <= s.end);
+          ctx2d.fillStyle = seg ? speakerColour(seg.speaker) : "#c8cdd2";
+          const yTop = mid - max * mid;
+          const yBottom = mid - min * mid;
+          ctx2d.fillRect(x, Math.min(yTop, yBottom), 1, Math.max(1, Math.abs(max - min) * mid));
+        }
+      }
+
+      let segments = []; // speech regions, then speaker turns: { start, end, speaker, text? } in seconds
+
+      // Let the page repaint (status text, progress) between heavy steps
+      function nextTick() {
+        return new Promise((resolve) => setTimeout(resolve));
+      }
+
+      // Turn a thrown value into a readable message. The WebAssembly runtime reports
+      // running out of memory by throwing a bare number rather than an Error.
+      function describeError(error) {
+        if (typeof error === "number") {
+          return "The speech model ran out of memory (code " + error + "). Try a shorter recording or close other tabs.";
+        }
+        return (error && error.message) || String(error);
       }
 
       // STEP 4: results UI (speaker colours, time formatting)
@@ -963,46 +1056,6 @@
         seekTo(fraction * (audio16k.length / 16000));
       });
 
-      // STEP 6: transcription of each speaker turn (Whisper via transformers.js)
-      let asrPipeline = null;
-      let asrModelId = null;
-
-      async function loadAsr(modelId) {
-        if (asrPipeline && asrModelId === modelId) return;
-        setProgress(null, "Loading the speech recognition model ...");
-        const tf = await import(TRANSFORMERS_URL);
-        asrPipeline = await tf.pipeline("automatic-speech-recognition", modelId, {
-          dtype: { encoder_model: "fp32", decoder_model_merged: "q8" },
-          progress_callback: downloadReporter("speech recognition model"),
-        });
-        asrModelId = modelId;
-      }
-
-      // Transcribe each turn separately so the text belongs to one speaker
-      async function transcribeSegments(modelId) {
-        enterStage("transcribe", "Loading the speech recognition model ...");
-        await loadAsr(modelId);
-        const run = segments;
-        const rate = 16000;
-        // Progress is measured in seconds of audio, since long turns take longer
-        const totalSeconds = run.reduce((sum, s) => sum + (s.end - s.start), 0) || 1;
-        let doneSeconds = 0;
-        for (let i = 0; i < run.length; i++) {
-          if (segments !== run) return; // a new file was loaded meanwhile
-          setProgress(doneSeconds / totalSeconds, "Writing down turn " + (i + 1) + " of " + run.length);
-          await nextTick();
-          checkCancelled();
-          const seg = run[i];
-          doneSeconds += seg.end - seg.start;
-          const from = Math.max(0, Math.floor((seg.start - 0.1) * rate));
-          const to = Math.min(audio16k.length, Math.floor((seg.end + 0.1) * rate));
-          const output = await asrPipeline(audio16k.slice(from, to), { chunk_length_s: 30, stride_length_s: 5 });
-          seg.text = (output.text || "").trim();
-          const row = results.querySelectorAll("tr.turn-row")[i];
-          if (row) row.lastChild.textContent = seg.text;
-        }
-        updateExportButtons();
-      }
 
       function updateExportButtons() {
         const hasText = segments.some((s) => s.text);
@@ -1242,6 +1295,97 @@
         }
       }
 
+      // =========================
+      // BACKGROUND WORKER: all model inference runs in worker-source (see the
+      // script block above) so this page stays responsive while it works
+      // =========================
+      let worker = null;
+      let workerUrl = null;
+      let job = null; // { resolve, phase, killTimer } while a run is in progress
+
+      function startWorker() {
+        if (worker) return worker;
+        const blob = new Blob([document.getElementById("worker-source").textContent], { type: "text/javascript" });
+        workerUrl = URL.createObjectURL(blob);
+        worker = new Worker(workerUrl);
+        worker.onmessage = (event) => onWorkerMessage(event.data);
+        worker.onerror = (event) => {
+          event.preventDefault();
+          const phase = job ? job.phase : "diarise";
+          stopWorker();
+          finishJob({
+            result: "error",
+            phase,
+            message: "The background worker stopped unexpectedly" + (event.message ? " (" + event.message + ")" : "") + ". A long recording may have run out of memory; try a shorter one.",
+          });
+        };
+        return worker;
+      }
+
+      function stopWorker() {
+        if (worker) worker.terminate();
+        if (workerUrl) URL.revokeObjectURL(workerUrl);
+        worker = null;
+        workerUrl = null;
+      }
+
+      function finishJob(result) {
+        if (!job) return;
+        const finished = job;
+        job = null;
+        clearTimeout(finished.killTimer);
+        finished.resolve(result);
+      }
+
+      function onWorkerMessage(m) {
+        if (!job) return;
+        if (m.type === "stage") {
+          job.phase = m.id === "transcribe" ? "transcribe" : "diarise";
+          enterStage(m.id, m.detail);
+        } else if (m.type === "progress") {
+          setProgress(m.fraction, m.detail);
+        } else if (m.type === "diarised") {
+          segments = m.segments;
+          renderSegments();
+        } else if (m.type === "text") {
+          if (!segments[m.index]) return;
+          segments[m.index].text = m.text;
+          const row = results.querySelectorAll("tr.turn-row")[m.index];
+          if (row) row.lastChild.textContent = m.text;
+        } else if (m.type === "done") {
+          finishJob(m);
+        }
+      }
+
+      // Runs the whole pipeline in the worker; resolves with { result: "ok" | "cancelled" | "error", phase, message }
+      function runInWorker(params) {
+        return new Promise((resolve) => {
+          job = { resolve, phase: "diarise", killTimer: null };
+          try {
+            startWorker().postMessage({ type: "run", ...params, audio: audio16k });
+          } catch (error) {
+            finishJob({ result: "error", phase: "diarise", message: describeError(error) });
+          }
+        });
+      }
+
+      cancelBtn.addEventListener("click", () => {
+        cancelRequested = true;
+        cancelBtn.disabled = true;
+        cancelBtn.textContent = "Cancelling ...";
+        progressDetail.textContent = "Cancelling ...";
+        if (!job) return;
+        worker.postMessage({ type: "cancel" });
+        // If the worker is in the middle of a long step, stop it outright. The models
+        // are reloaded from the browser cache on the next run.
+        job.killTimer = setTimeout(() => {
+          if (!job) return;
+          const phase = job.phase;
+          stopWorker();
+          finishJob({ result: "cancelled", phase });
+        }, 2500);
+      });
+
       detectBtn.addEventListener("click", async () => {
         if (busy) return;
         const transcribe = document.getElementById("transcribe-check").checked;
@@ -1255,37 +1399,36 @@
         clearResults();
         setBusy(true);
         startProgress(stages, true);
+        showStatus("Analysing " + sourceName + " ...");
+        lastThreshold = parseFloat(thresholdInput.value) || 0.5;
+        const outcome = await runInWorker({
+          threshold: lastThreshold,
+          speakerCount: parseInt(document.getElementById("speaker-count").value, 10) || 0,
+          transcribe,
+          asrModel: document.getElementById("asr-model").value,
+        });
         let finalStatus = "";
-        try {
-          lastThreshold = parseFloat(thresholdInput.value) || 0.5;
-          await runDiarisation(lastThreshold, parseInt(document.getElementById("speaker-count").value, 10) || 0);
-          renderSegments();
-          const summary = "Found " + segments.length + " turns from " + new Set(segments.map((s) => s.speaker)).size + " speakers";
-          finalStatus = summary;
-          if (transcribe && segments.length > 0) {
-            try {
-              await transcribeSegments(document.getElementById("asr-model").value);
-              finalStatus = summary + ", transcribed";
-            } catch (asrError) {
-              if (asrError instanceof CancelledError) {
-                const done = segments.filter((s) => s.text).length;
-                updateExportButtons();
-                finalStatus = summary + ". Transcription stopped after " + done + " of " + segments.length + " turns; the text so far is kept";
-              } else {
-                finalStatus = "";
-                showError("Speech recognition failed (the speaker turns above are still valid): " + describeError(asrError));
-              }
-            }
+        const summary = "Found " + segments.length + " turns from " + new Set(segments.map((s) => s.speaker)).size + " speakers";
+        if (outcome.phase === "transcribe" || outcome.result === "ok") updateExportButtons();
+        if (outcome.result === "ok") {
+          finalStatus = summary + (transcribe && segments.length > 0 ? ", transcribed" : "");
+        } else if (outcome.phase === "transcribe") {
+          if (outcome.result === "cancelled") {
+            const done = segments.filter((s) => s.text).length;
+            finalStatus = summary + ". Transcription stopped after " + done + " of " + segments.length + " turns; the text so far is kept";
+          } else {
+            showError("Speech recognition failed (the speaker turns above are still valid): " + outcome.message);
           }
-        } catch (error) {
+        } else {
           clearResults();
-          if (error instanceof CancelledError) finalStatus = "Cancelled. No speakers were detected.";
-          else showError(describeError(error));
+          if (outcome.result === "cancelled") finalStatus = "Cancelled. No speakers were detected.";
+          else showError(outcome.message);
         }
         const seconds = endProgress();
         setBusy(false);
         if (finalStatus) showStatus(finalStatus + " (took " + formatDuration(seconds) + ")");
       });
+
 
       // Initialization: redraw waveform on window resize
       window.addEventListener("resize", () => {
