@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Speaker Diarisation</title>
+    <style>
+      /* =========================
+         CSS Styles
+         ========================= */
+      * { box-sizing: border-box; }
+      body {
+        font-family: Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+        line-height: 1.6; max-width: 980px; margin: 0 auto; padding: 20px;
+        color: #24292e; background: #ffffff;
+      }
+      /* Layout */
+      h1 { border-bottom: 1px solid #eaecef; padding-bottom: 0.3em; margin-top: 0; font-size: 32px; font-weight: 600; }
+      /* Components */
+      .back-link { display: inline-block; margin-bottom: 16px; color: #0366d6; text-decoration: none; font-size: 14px; }
+      .back-link:hover { text-decoration: underline; }
+      .intro { font-size: 14px; color: #586069; margin-bottom: 16px; }
+      .dropzone {
+        border: 1px dashed #e1e4e8; border-radius: 6px; background: #f6f8fa;
+        min-height: 120px; display: flex; align-items: center; justify-content: center;
+        text-align: center; padding: 16px; font-size: 14px; color: #586069;
+      }
+      .dropzone.drag-over { border-color: #0366d6; border-style: solid; border-width: 2px; background: #f0f7ff; }
+      .btn { background: #fafbfc; color: #24292e; padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(27,31,35,0.15); cursor: pointer; font-size: 14px; line-height: 20px; }
+      .btn:hover { background: #f3f4f6; }
+      .btn.primary { background: #0366d6; color: #fff; }
+      .btn.primary:hover { background: #0256c5; }
+      .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+      .threshold-label { font-size: 14px; margin-right: 12px; color: #586069; }
+      .threshold-label input { width: 70px; padding: 4px 6px; border: 1px solid #e1e4e8; border-radius: 6px; }
+      input[type="file"] { font-size: 16px; font-family: inherit; color: transparent; width: auto; display: none; }
+      input[type="file"]::file-selector-button { margin-right: 0; padding: 6px 12px; background: #fafbfc; color: #24292e; border: 1px solid rgba(27,31,35,0.15); border-radius: 6px; cursor: pointer; font-size: 14px; font-family: inherit; }
+      input[type="file"]::file-selector-button:hover { background: #f3f4f6; }
+      .results-table { border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+      .results-table th, .results-table td { text-align: left; padding: 6px 14px; border-bottom: 1px solid #e1e4e8; }
+      .results-table th { background: #f6f8fa; font-weight: 600; }
+      .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+      .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 14px; margin: 8px 0; }
+      .hint { font-size: 14px; color: #586069; }
+      .export-bar { margin-top: 16px; font-size: 14px; }
+      .export-bar .btn { margin-left: 6px; }
+      .export-label { color: #586069; }
+      /* Utilities */
+      .status { font-size: 14px; color: #24292e; margin-top: 12px; }
+      .error-box { display: none; margin-top: 12px; padding: 12px; background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 6px; font-size: 14px; color: #24292e; }
+      .error-box.visible { display: block; }
+      canvas#waveform { display: block; width: 100%; height: 80px; border: 1px solid #e1e4e8; border-radius: 6px; background: #ffffff; cursor: pointer; }
+      .wave-wrap { position: relative; margin-top: 16px; }
+      .playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: #24292e; pointer-events: none; display: none; }
+      audio#player { display: block; width: 100%; margin-top: 12px; }
+      audio#player[hidden] { display: none; }
+      .results-table tr.turn-row { cursor: pointer; }
+      .results-table tr.turn-row:hover { background: #fafbfc; }
+      .results-table tr.turn-row.active { background: #f0f7ff; }
+      .results-table { width: 100%; }
+      .results-table td.turn-text { line-height: 1.5; }
+      /* Narrow screens: show each turn as a card, with the text on its own full-width line */
+      @media (max-width: 760px) {
+        .results-table, .results-table tr, .results-table td { display: block; }
+        .results-table tr:first-child { display: none; }
+        .results-table tr.turn-row { padding: 8px 0; border-bottom: 1px solid #e1e4e8; }
+        .results-table td { display: inline-block; border-bottom: none; padding: 2px 14px 2px 0; }
+        .results-table td.turn-text { display: block; padding: 6px 0 0; }
+      }
+      .control-row { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+      .control-row select { padding: 4px 6px; border: 1px solid #e1e4e8; border-radius: 6px; font-size: 14px; font-family: inherit; }
+      .control-row label { font-size: 14px; color: #586069; }
+    </style>
+  </head>
+  <body>
+    <!-- =========================
+         HTML Structure
+         ========================= -->
+    <a href="index.html" class="back-link">← Back to Browser Tools</a>
+    <h1>Speaker Diarisation</h1>
+
+    <p class="intro">
+      Load an audio or video recording to find who spoke and when, then
+      transcribe what each speaker said. Play the recording, click a turn to
+      jump to it, and export the result as a transcript, subtitles, RTTM, CSV or
+      JSON. All processing happens in your browser; the speech models are
+      downloaded the first time you use them.
+    </p>
+
+    <div class="dropzone" id="dropzone">
+      <span>Drop an audio or video file here, or browse below.</span>
+    </div>
+
+    <div style="margin-top: 12px">
+      <input id="file" type="file" accept="audio/*,video/*" />
+      <label for="file" class="btn">Browse files</label>
+    </div>
+
+    <div class="status" id="status">No file selected</div>
+    <div class="error-box" id="error" aria-live="polite"></div>
+
+    <audio id="player" controls hidden></audio>
+
+    <div class="wave-wrap">
+      <canvas id="waveform" height="80"></canvas>
+      <div id="playhead" class="playhead"></div>
+    </div>
+
+    <div id="legend" class="legend"></div>
+
+    <div class="control-row">
+      <label class="threshold-label">Speaker similarity threshold <input id="threshold" type="number" min="0.1" max="0.95" step="0.05" value="0.5" /></label>
+      <label>Number of speakers <input id="speaker-count" type="number" min="1" max="12" step="1" placeholder="auto" style="width: 70px; padding: 4px 6px; border: 1px solid #e1e4e8; border-radius: 6px" /></label>
+      <label><input type="checkbox" id="transcribe-check" checked /> Transcribe speech</label>
+      <label>Model
+        <select id="asr-model">
+          <option value="Xenova/whisper-tiny.en">Tiny, English (fastest)</option>
+          <option value="Xenova/whisper-base.en">Base, English</option>
+          <option value="Xenova/whisper-base">Base, multilingual</option>
+        </select>
+      </label>
+      <button id="detect-btn" class="btn primary" disabled>Detect speakers</button>
+    </div>
+    <p class="hint">Leave the number of speakers blank to detect it automatically: a lower threshold merges more voices into one speaker, a higher one splits them more. A voice that speaks for less than about 3% of the recording may be merged into another speaker; if you know how many people speak, enter that number and the tool merges or splits voices to match it. Click a row or the waveform to play from that point.</p>
+
+    <div id="export-bar" class="export-bar" hidden>
+      <span class="export-label">Export:</span>
+      <button id="export-txt" class="btn secondary" hidden>Transcript (TXT)</button>
+      <button id="export-md" class="btn secondary" hidden>Transcript (Markdown)</button>
+      <button id="export-srt" class="btn secondary" hidden>Subtitles (SRT)</button>
+      <button id="export-vtt" class="btn secondary" hidden>Subtitles (VTT)</button>
+      <button id="export-rttm" class="btn secondary">RTTM</button>
+      <button id="export-csv" class="btn secondary">CSV</button>
+      <button id="export-json" class="btn secondary">JSON</button>
+    </div>
+
+    <div id="results"></div>
+
+    <script>
+      /* =========================
+         JavaScript
+         ========================= */
+
+      // State variables
+      let audio16k = null; // Float32Array of mono audio at 16000 Hz
+      let sourceName = "recording"; // name of the loaded file, used for export names
+      let lastThreshold = 0.5; // similarity threshold used for the latest run
+
+      const dropzone = document.getElementById("dropzone");
+      const fileInput = document.getElementById("file");
+      const statusLine = document.getElementById("status");
+      const errorBox = document.getElementById("error");
+      const waveformCanvas = document.getElementById("waveform");
+      const detectBtn = document.getElementById("detect-btn");
+      const thresholdInput = document.getElementById("threshold");
+      const results = document.getElementById("results");
+
+      // Utility functions
+      function showStatus(text) { statusLine.textContent = text; }
+      function showError(message) {
+        errorBox.textContent = "Error: " + message;
+        errorBox.classList.add("visible");
+        showStatus("Processing failed");
+      }
+      function clearError() {
+        errorBox.classList.remove("visible");
+        errorBox.textContent = "";
+      }
+      function pad2(n) { return String(n).padStart(2, "0"); }
+
+      // STEP 1: decoding, mono mixing and 16 kHz resampling
+      async function prepareAudio(file) {
+        if (!(file.type.startsWith("audio/") || file.type.startsWith("video/"))) {
+          showError("Please choose an audio or video file.");
+          return;
+        }
+        clearError();
+        showStatus("Decoding " + file.name + " ...");
+
+        try {
+          const buffer = await file.arrayBuffer();
+          const ctx = new AudioContext();
+          const decoded = await ctx.decodeAudioData(buffer);
+          ctx.close();
+
+          // Mix down to mono, then resample to 16000 Hz
+          const monoSamples = mixToMono(decoded);
+          const duration = decoded.duration;
+          const resampled = await renderMonoAt16k(monoSamples, decoded.sampleRate);
+          audio16k = resampled;
+          sourceName = file.name;
+          loadPlayer(file);
+
+          // STEP 2 prep: enable detection and clear any previous results
+          detectBtn.disabled = false;
+          segments = [];
+          results.textContent = "";
+          document.getElementById("legend").textContent = "";
+          document.getElementById("export-bar").hidden = true;
+
+          // Duration as mm:ss, plus the original sample rate
+          const mm = Math.floor(duration / 60);
+          const ss = Math.floor(duration % 60);
+          showStatus(
+            `Selected: ${file.name} — duration ${mm}:${pad2(ss)}, sample rate ${decoded.sampleRate} Hz`,
+          );
+
+          drawWaveform();
+        } catch (error) {
+          showError(describeError(error));
+        }
+      }
+
+      function mixToMono(decoded) {
+        const channels = decoded.numberOfChannels;
+        const length = decoded.length;
+        // Cache the channel arrays up front instead of calling getChannelData per sample
+        const data = [];
+        for (let ch = 0; ch < channels; ch++) data.push(decoded.getChannelData(ch));
+        const mono = new Float32Array(length);
+        for (let i = 0; i < length; i++) {
+          let sum = 0;
+          for (let ch = 0; ch < channels; ch++) {
+            sum += data[ch][i];
+          }
+          mono[i] = sum / channels;
+        }
+        return mono;
+      }
+
+      async function renderMonoAt16k(mono, originalRate) {
+        // Render through an OfflineAudioContext set to 16000 Hz, which
+        // resamples the source buffer at the original rate.
+        const targetRate = 16000;
+        const targetLength = Math.floor((mono.length / originalRate) * targetRate);
+        const off = new OfflineAudioContext(1, targetLength, targetRate);
+        const srcBuffer = new AudioBuffer({ numberOfChannels: 1, length: mono.length, sampleRate: originalRate });
+        srcBuffer.copyToChannel(mono, 0);
+        const src = off.createBufferSource();
+        src.buffer = srcBuffer;
+        src.connect(off.destination);
+        src.start(0);
+        const rendered = await off.startRendering();
+        return rendered.getChannelData(0);
+      }
+
+      // Waveform drawing: min/max per pixel column, coloured by speaker when known
+      function drawWaveform() {
+        const width = waveformCanvas.parentElement.clientWidth || 0;
+        const height = 80;
+        waveformCanvas.width = width;
+        waveformCanvas.height = height;
+        const ctx2d = waveformCanvas.getContext("2d");
+        ctx2d.clearRect(0, 0, width, height);
+
+        if (!audio16k || audio16k.length === 0) {
+          ctx2d.fillStyle = "#586069";
+          ctx2d.font = "14px Helvetica";
+          ctx2d.textAlign = "center";
+          ctx2d.fillText("No audio loaded yet", width / 2, height / 2);
+          return;
+        }
+
+        const duration = audio16k.length / 16000;
+        const mid = height / 2;
+        for (let x = 0; x < width; x++) {
+          const start = Math.floor((x / width) * audio16k.length);
+          const end = Math.floor(((x + 1) / width) * audio16k.length);
+          let min = 0;
+          let max = 0;
+          for (let i = start; i < end && i < audio16k.length; i++) {
+            const v = audio16k[i];
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+          const t = ((x + 0.5) / width) * duration;
+          const seg = segments.find((s) => s.speaker !== undefined && t >= s.start && t <= s.end);
+          ctx2d.fillStyle = seg ? speakerColour(seg.speaker) : "#c8cdd2";
+          const yTop = mid - max * mid;
+          const yBottom = mid - min * mid;
+          ctx2d.fillRect(x, Math.min(yTop, yBottom), 1, Math.max(1, Math.abs(max - min) * mid));
+        }
+      }
+
+      // STEP 2: speaker segmentation (pyannote model via transformers.js)
+      const TRANSFORMERS_URL =
+        "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
+      const SEGMENTATION_MODEL = "onnx-community/pyannote-segmentation-3.0";
+      let segmentationModel = null;
+      let segmentationProcessor = null;
+      let segments = []; // [{ id, start, end, confidence }] in seconds
+
+      async function loadSegmentationModel() {
+        if (segmentationModel) return;
+        showStatus("Loading segmentation model (downloaded on first use) ...");
+        const tf = await import(TRANSFORMERS_URL);
+        segmentationProcessor = await tf.AutoProcessor.from_pretrained(SEGMENTATION_MODEL);
+        segmentationModel = await tf.AutoModelForAudioFrameClassification.from_pretrained(SEGMENTATION_MODEL);
+      }
+
+      // Let the page repaint (status text, progress) between heavy steps
+      function nextTick() {
+        return new Promise((resolve) => setTimeout(resolve));
+      }
+
+      // Turn a thrown value into a readable message. The WebAssembly runtime reports
+      // running out of memory by throwing a bare number rather than an Error.
+      function describeError(error) {
+        if (typeof error === "number") {
+          return "The speech model ran out of memory (code " + error + "). Try a shorter recording or close other tabs.";
+        }
+        return (error && error.message) || String(error);
+      }
+
+      // The segmentation model is run on windows of this length, because a single pass
+      // over a long recording needs more memory than WebAssembly can allocate.
+      const SEGMENT_WINDOW_SECONDS = 300;
+
+      // Finds where speech is. Sets `segments` to speech regions { id, start, end,
+      // confidence } in seconds; the model's own class (id) is not used for speakers.
+      async function runSegmentation() {
+        await loadSegmentationModel();
+        const rate = 16000;
+        const windowLength = SEGMENT_WINDOW_SECONDS * rate;
+        // The last window absorbs any short remainder so it is never tiny
+        const windowCount = Math.max(1, Math.floor(audio16k.length / windowLength));
+        const found = [];
+        for (let w = 0; w < windowCount; w++) {
+          showStatus("Detecting speech: part " + (w + 1) + " of " + windowCount + " ...");
+          await nextTick();
+          const from = w * windowLength;
+          const to = w === windowCount - 1 ? audio16k.length : from + windowLength;
+          const part = audio16k.slice(from, to);
+          const inputs = await segmentationProcessor(part);
+          const { logits } = await segmentationModel(inputs);
+          const result = segmentationProcessor.post_process_speaker_diarization(logits, part.length);
+          const offset = from / rate;
+          for (const s of result[0]) {
+            // Class 0 is non-speech; drop it and very short blips
+            if (s.id === 0 || s.end - s.start < 0.3) continue;
+            found.push({ id: s.id, start: s.start + offset, end: s.end + offset, confidence: s.confidence });
+          }
+        }
+        // Join segments that touch, including across window boundaries
+        segments = [];
+        for (const s of found) {
+          const last = segments[segments.length - 1];
+          if (last && s.start - last.end <= 0.05) last.end = s.end;
+          else segments.push(s);
+        }
+      }
+
+      // STEP 3: speaker embeddings and clustering
+      const EMBEDDING_MODEL = "onnx-community/wespeaker-voxceleb-resnet34-LM";
+      const CHUNK_SECONDS = 2.0; // speech is cut into chunks of about this length before embedding
+      const MAX_MERGE_GAP = 1.5; // same-speaker chunks closer than this (seconds) become one turn
+      const MIN_EMBED_SECONDS = 0.5; // shorter segments inherit the nearest speaker
+      const MAX_EMBED_SECONDS = 8; // longer segments are embedded from their centre
+      let embeddingModel = null;
+      let embeddingProcessor = null;
+
+      async function loadEmbeddingModel() {
+        if (embeddingModel) return;
+        showStatus("Loading speaker embedding model (downloaded on first use) ...");
+        const tf = await import(TRANSFORMERS_URL);
+        embeddingProcessor = await tf.AutoProcessor.from_pretrained(EMBEDDING_MODEL);
+        embeddingModel = await tf.AutoModel.from_pretrained(EMBEDDING_MODEL);
+      }
+
+      function normalise(vec) {
+        let sum = 0;
+        for (let i = 0; i < vec.length; i++) sum += vec[i] * vec[i];
+        const norm = Math.sqrt(sum) || 1;
+        const out = new Float32Array(vec.length);
+        for (let i = 0; i < vec.length; i++) out[i] = vec[i] / norm;
+        return out;
+      }
+
+      function dot(a, b) {
+        let sum = 0;
+        for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
+        return sum;
+      }
+
+      async function embedSegment(seg) {
+        const rate = 16000;
+        let start = Math.floor(seg.start * rate);
+        let end = Math.min(audio16k.length, Math.floor(seg.end * rate));
+        const maxLen = MAX_EMBED_SECONDS * rate;
+        if (end - start > maxLen) {
+          start = Math.floor((start + end) / 2 - maxLen / 2);
+          end = start + maxLen;
+        }
+        const inputs = await embeddingProcessor(audio16k.slice(start, end));
+        const output = await embeddingModel(inputs);
+        return normalise(output.last_hidden_state.data);
+      }
+
+      // Cut speech segments into chunks of roughly chunkSeconds each. The model's own
+      // speaker classes are not reliable on long recordings, so speakers are decided
+      // from chunk embeddings instead.
+      function splitIntoChunks(speech, chunkSeconds) {
+        const chunks = [];
+        for (const s of speech) {
+          const length = s.end - s.start;
+          if (length <= chunkSeconds * 1.5) {
+            chunks.push({ start: s.start, end: s.end });
+            continue;
+          }
+          const count = Math.floor(length / chunkSeconds);
+          const step = length / count;
+          for (let i = 0; i < count; i++) {
+            chunks.push({ start: s.start + i * step, end: s.start + (i + 1) * step });
+          }
+        }
+        return chunks;
+      }
+
+      // Join consecutive chunks of the same speaker that are close together into turns
+      function mergeSpeakerTurns(chunks, maxGap) {
+        const turns = [];
+        for (const chunk of chunks) {
+          const last = turns[turns.length - 1];
+          if (last && last.speaker === chunk.speaker && chunk.start - last.end <= maxGap) {
+            last.end = chunk.end;
+          } else {
+            turns.push({ start: chunk.start, end: chunk.end, speaker: chunk.speaker });
+          }
+        }
+        return turns;
+      }
+
+      // Average-linkage agglomerative clustering on cosine similarity.
+      // Clusters merge while their average similarity is at least minSimilarity, or,
+      // when targetCount is given, until exactly that many clusters remain.
+      // Returns an array with one cluster label per embedding.
+      function clusterEmbeddings(embs, minSimilarity, targetCount) {
+        const n = embs.length;
+        const sim = embs.map((a) => embs.map((b) => dot(a, b)));
+        const members = embs.map((_, i) => [i]);
+        const active = embs.map((_, i) => i);
+        while (active.length > 1) {
+          if (targetCount > 0 && active.length <= targetCount) break;
+          let best = -Infinity;
+          let ba = -1;
+          let bb = -1;
+          for (let x = 0; x < active.length; x++) {
+            for (let y = x + 1; y < active.length; y++) {
+              const s = sim[active[x]][active[y]];
+              if (s > best) {
+                best = s;
+                ba = x;
+                bb = y;
+              }
+            }
+          }
+          if (!(targetCount > 0) && best < minSimilarity) break;
+          const a = active[ba];
+          const b = active[bb];
+          const na = members[a].length;
+          const nb = members[b].length;
+          for (const k of active) {
+            if (k === a || k === b) continue;
+            const s = (na * sim[a][k] + nb * sim[b][k]) / (na + nb);
+            sim[a][k] = s;
+            sim[k][a] = s;
+          }
+          members[a] = members[a].concat(members[b]);
+          active.splice(bb, 1);
+        }
+        const labels = new Array(n).fill(0);
+        active.forEach((c, label) => {
+          members[c].forEach((i) => {
+            labels[i] = label;
+          });
+        });
+        return labels;
+      }
+
+      // Clusters with very little speech are usually noise: give their chunks to the
+      // most similar large cluster instead of reporting a speaker for each of them.
+      function absorbSmallClusters(labels, embs, weights, minSeconds) {
+        const totals = new Map();
+        labels.forEach((c, i) => totals.set(c, (totals.get(c) || 0) + weights[i]));
+        const big = [...totals.keys()].filter((c) => totals.get(c) >= minSeconds);
+        if (big.length === 0 || big.length === totals.size) return labels;
+        const dim = embs[0].length;
+        const centroids = new Map();
+        for (const c of big) {
+          const sum = new Float32Array(dim);
+          labels.forEach((l, i) => {
+            if (l === c) for (let d = 0; d < dim; d++) sum[d] += embs[i][d];
+          });
+          centroids.set(c, normalise(sum));
+        }
+        return labels.map((c, i) => {
+          if (big.includes(c)) return c;
+          let best = big[0];
+          let bestSim = -Infinity;
+          for (const b of big) {
+            const s = dot(embs[i], centroids.get(b));
+            if (s > bestSim) {
+              bestSim = s;
+              best = b;
+            }
+          }
+          return best;
+        });
+      }
+
+      // Merge clusters, most similar centroids first, until targetCount remain
+      function mergeClustersTo(labels, embs, targetCount) {
+        const groups = new Map();
+        labels.forEach((c, i) => {
+          if (!groups.has(c)) groups.set(c, []);
+          groups.get(c).push(i);
+        });
+        const centroidOf = (members) => {
+          const sum = new Float32Array(embs[0].length);
+          for (const i of members) {
+            for (let d = 0; d < sum.length; d++) sum[d] += embs[i][d];
+          }
+          return normalise(sum);
+        };
+        const centroids = new Map([...groups].map(([c, members]) => [c, centroidOf(members)]));
+        while (groups.size > targetCount) {
+          const ids = [...groups.keys()];
+          let best = -Infinity;
+          let keep = null;
+          let drop = null;
+          for (let x = 0; x < ids.length; x++) {
+            for (let y = x + 1; y < ids.length; y++) {
+              const s = dot(centroids.get(ids[x]), centroids.get(ids[y]));
+              if (s > best) {
+                best = s;
+                keep = ids[x];
+                drop = ids[y];
+              }
+            }
+          }
+          groups.set(keep, groups.get(keep).concat(groups.get(drop)));
+          groups.delete(drop);
+          centroids.delete(drop);
+          centroids.set(keep, centroidOf(groups.get(keep)));
+        }
+        const out = new Array(labels.length);
+        for (const [c, members] of groups) {
+          for (const i of members) out[i] = c;
+        }
+        return out;
+      }
+
+      // A short chunk whose neighbours on both sides agree on another speaker is
+      // almost always a mistake, so it takes the neighbours' speaker.
+      function smoothLabels(chunks, labels) {
+        const out = labels.slice();
+        for (let i = 1; i < chunks.length - 1; i++) {
+          const short = chunks[i].end - chunks[i].start <= 2.5;
+          const agree = labels[i - 1] === labels[i + 1] && labels[i] !== labels[i - 1];
+          const close =
+            chunks[i].start - chunks[i - 1].end <= MAX_MERGE_GAP && chunks[i + 1].start - chunks[i].end <= MAX_MERGE_GAP;
+          if (short && agree && close) out[i] = labels[i - 1];
+        }
+        return out;
+      }
+
+      // Full pipeline: find speech, embed short chunks, cluster them into speakers,
+      // then join neighbouring chunks of one speaker into turns. Replaces the global
+      // `segments` with turns { start, end, speaker } (speaker is 0-based, numbered by
+      // order of first appearance). speakerCount 0 or empty means detect automatically.
+      async function runDiarisation(minSimilarity, speakerCount) {
+        await runSegmentation();
+        if (segments.length === 0) return;
+        await loadEmbeddingModel();
+        const chunks = splitIntoChunks(segments, CHUNK_SECONDS);
+        const kept = [];
+        const embs = [];
+        for (let i = 0; i < chunks.length; i++) {
+          if (chunks[i].end - chunks[i].start < MIN_EMBED_SECONDS) continue;
+          showStatus("Analysing voices: " + (i + 1) + " of " + chunks.length + " ...");
+          if (i % 5 === 0) await nextTick();
+          embs.push(await embedSegment(chunks[i]));
+          kept.push(chunks[i]);
+        }
+        if (embs.length === 0) {
+          segments = [];
+          return;
+        }
+        // Cluster by similarity first, so that a small noisy cluster cannot take up one
+        // of the requested speakers, then fold small clusters into the large ones
+        let labels = clusterEmbeddings(embs, minSimilarity, 0);
+        const weights = kept.map((c) => c.end - c.start);
+        const total = weights.reduce((a, b) => a + b, 0);
+        // A voice needs at least 3% of the speech (and 3 s) to count as its own speaker
+        labels = absorbSmallClusters(labels, embs, weights, Math.max(3, total * 0.03));
+        if (speakerCount > 0) {
+          const found = new Set(labels).size;
+          if (found > speakerCount) labels = mergeClustersTo(labels, embs, speakerCount);
+          else if (found < speakerCount) labels = clusterEmbeddings(embs, minSimilarity, speakerCount);
+        }
+        labels = smoothLabels(kept, labels);
+        kept.forEach((chunk, i) => {
+          chunk.speaker = labels[i];
+        });
+        // Chunks too short to embed take the speaker of the nearest embedded chunk
+        for (const chunk of chunks) {
+          if (chunk.speaker !== undefined) continue;
+          let nearest = kept[0];
+          let bestGap = Infinity;
+          for (const other of kept) {
+            const gap = Math.max(other.start - chunk.end, chunk.start - other.end, 0);
+            if (gap < bestGap) {
+              bestGap = gap;
+              nearest = other;
+            }
+          }
+          chunk.speaker = nearest.speaker;
+        }
+        // Renumber speakers by order of first appearance
+        const order = new Map();
+        for (const chunk of chunks) {
+          if (!order.has(chunk.speaker)) order.set(chunk.speaker, order.size);
+        }
+        for (const chunk of chunks) chunk.speaker = order.get(chunk.speaker);
+        segments = mergeSpeakerTurns(chunks, MAX_MERGE_GAP);
+      }
+
+      // STEP 4: results UI (speaker colours, time formatting)
+      const SPEAKER_COLOURS = [
+        "#0366d6",
+        "#d73a49",
+        "#22863a",
+        "#b08800",
+        "#6f42c1",
+        "#e36209",
+        "#1b7c83",
+        "#6a737d",
+      ];
+
+      function speakerColour(index) {
+        return SPEAKER_COLOURS[index % SPEAKER_COLOURS.length];
+      }
+
+      // Seconds to m:ss.s, rounded to a tenth of a second
+      function formatTime(seconds) {
+        const tenths = Math.round(seconds * 10);
+        const m = Math.floor(tenths / 600);
+        const s = (tenths % 600) / 10;
+        return m + ":" + (s < 10 ? "0" : "") + s.toFixed(1);
+      }
+
+      // Event handlers
+      fileInput.addEventListener("change", (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) prepareAudio(f);
+      });
+
+      dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropzone.classList.add("drag-over");
+      });
+
+      dropzone.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("drag-over");
+      });
+
+      dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("drag-over");
+        const files = e.dataTransfer.files;
+        if (files.length > 0) prepareAudio(files[0]);
+      });
+
+      // STEP 5: playback (audio player, click to seek, moving playhead)
+      const player = document.getElementById("player");
+      const playhead = document.getElementById("playhead");
+      let playerUrl = null;
+      let activeRow = -1;
+
+      function loadPlayer(file) {
+        if (playerUrl) URL.revokeObjectURL(playerUrl);
+        playerUrl = URL.createObjectURL(file);
+        player.src = playerUrl;
+        player.hidden = false;
+        activeRow = -1;
+        updatePlayhead();
+      }
+
+      function seekTo(seconds) {
+        player.currentTime = seconds;
+        player.play().catch(() => {});
+      }
+
+      // Move the playhead and highlight the table row of the turn being played
+      function updatePlayhead() {
+        if (!audio16k) {
+          playhead.style.display = "none";
+          return;
+        }
+        const duration = audio16k.length / 16000;
+        const t = player.currentTime || 0;
+        playhead.style.display = "block";
+        playhead.style.left = Math.min(1, t / duration) * waveformCanvas.clientWidth + "px";
+        let current = -1;
+        for (let i = 0; i < segments.length; i++) {
+          if (t >= segments[i].start && t < segments[i].end) {
+            current = i;
+            break;
+          }
+        }
+        if (current !== activeRow) {
+          const rows = results.querySelectorAll("tr.turn-row");
+          if (rows[activeRow]) rows[activeRow].classList.remove("active");
+          if (rows[current]) rows[current].classList.add("active");
+          activeRow = current;
+        }
+      }
+
+      function playheadLoop() {
+        updatePlayhead();
+        if (!player.paused && !player.ended) requestAnimationFrame(playheadLoop);
+      }
+
+      player.addEventListener("play", playheadLoop);
+      // timeupdate keeps the playhead correct even when animation frames are throttled
+      player.addEventListener("timeupdate", updatePlayhead);
+      player.addEventListener("seeked", updatePlayhead);
+      player.addEventListener("pause", updatePlayhead);
+      player.addEventListener("ended", updatePlayhead);
+      waveformCanvas.addEventListener("click", (e) => {
+        if (!audio16k) return;
+        const rect = waveformCanvas.getBoundingClientRect();
+        const fraction = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        seekTo(fraction * (audio16k.length / 16000));
+      });
+
+      // STEP 6: transcription of each speaker turn (Whisper via transformers.js)
+      let asrPipeline = null;
+      let asrModelId = null;
+
+      async function loadAsr(modelId) {
+        if (asrPipeline && asrModelId === modelId) return;
+        showStatus("Loading speech recognition model (downloaded on first use) ...");
+        const tf = await import(TRANSFORMERS_URL);
+        asrPipeline = await tf.pipeline("automatic-speech-recognition", modelId, {
+          dtype: { encoder_model: "fp32", decoder_model_merged: "q8" },
+        });
+        asrModelId = modelId;
+      }
+
+      // Transcribe each turn separately so the text belongs to one speaker
+      async function transcribeSegments(modelId) {
+        await loadAsr(modelId);
+        const run = segments;
+        const rate = 16000;
+        for (let i = 0; i < run.length; i++) {
+          if (segments !== run) return; // a new file was loaded meanwhile
+          showStatus("Transcribing turn " + (i + 1) + " of " + run.length + " ...");
+          const seg = run[i];
+          const from = Math.max(0, Math.floor((seg.start - 0.1) * rate));
+          const to = Math.min(audio16k.length, Math.floor((seg.end + 0.1) * rate));
+          const output = await asrPipeline(audio16k.slice(from, to), { chunk_length_s: 30, stride_length_s: 5 });
+          seg.text = (output.text || "").trim();
+          const row = results.querySelectorAll("tr.turn-row")[i];
+          if (row) row.lastChild.textContent = seg.text;
+        }
+        updateExportButtons();
+      }
+
+      function updateExportButtons() {
+        const hasText = segments.some((s) => s.text);
+        for (const id of ["export-txt", "export-md", "export-srt", "export-vtt"]) {
+          document.getElementById(id).hidden = !hasText;
+        }
+      }
+
+      // STEP 4b: export (RTTM, CSV, JSON, transcript, subtitles)
+      function exportBaseName() {
+        const dot = sourceName.lastIndexOf(".");
+        const base = dot > 0 ? sourceName.slice(0, dot) : sourceName;
+        return base.replace(/\s+/g, "_");
+      }
+
+      // RTTM is the standard diarisation format used by pyannote and NIST scoring tools
+      function buildRttm() {
+        const id = exportBaseName();
+        return segments
+          .map((s) => {
+            const label = "SPEAKER_" + pad2(s.speaker);
+            return ["SPEAKER", id, "1", s.start.toFixed(3), (s.end - s.start).toFixed(3), "<NA>", "<NA>", label, "<NA>", "<NA>"].join(" ");
+          })
+          .join("\n") + "\n";
+      }
+
+      function csvCell(value) {
+        return '"' + String(value).split('"').join('""') + '"';
+      }
+
+      function buildCsv() {
+        const rows = ["speaker,start_seconds,end_seconds,duration_seconds,text"];
+        for (const s of segments) {
+          rows.push(
+            [
+              "Speaker " + (s.speaker + 1),
+              s.start.toFixed(3),
+              s.end.toFixed(3),
+              (s.end - s.start).toFixed(3),
+              csvCell(s.text || ""),
+            ].join(","),
+          );
+        }
+        return rows.join("\n") + "\n";
+      }
+
+      // Plain-text transcript: one line per speaker turn
+      function buildTxt() {
+        return (
+          segments
+            .filter((s) => s.text)
+            .map((s) => "[" + formatTime(s.start) + "] Speaker " + (s.speaker + 1) + ": " + s.text)
+            .join("\n") + "\n"
+        );
+      }
+
+      function vttTime(seconds) {
+        const ms = Math.round(seconds * 1000);
+        const h = Math.floor(ms / 3600000);
+        const m = Math.floor((ms % 3600000) / 60000);
+        const s = Math.floor((ms % 60000) / 1000);
+        return pad2(h) + ":" + pad2(m) + ":" + pad2(s) + "." + String(ms % 1000).padStart(3, "0");
+      }
+
+      // WebVTT subtitles with a voice tag per speaker
+      function buildVtt() {
+        const escapeText = (t) => t.split("&").join("&amp;").split("<").join("&lt;");
+        const cues = segments
+          .filter((s) => s.text)
+          .map(
+            (s, i) =>
+              i + 1 + "\n" + vttTime(s.start) + " --> " + vttTime(s.end) + "\n<v Speaker " + (s.speaker + 1) + ">" + escapeText(s.text),
+          );
+        return "WEBVTT\n\n" + cues.join("\n\n") + "\n";
+      }
+
+      // SRT subtitles. SRT has no voice tags, so each cue starts with the speaker name.
+      function buildSrt() {
+        const cues = segments
+          .filter((s) => s.text)
+          .map(
+            (s, i) =>
+              i +
+              1 +
+              "\n" +
+              vttTime(s.start).replace(".", ",") +
+              " --> " +
+              vttTime(s.end).replace(".", ",") +
+              "\nSpeaker " +
+              (s.speaker + 1) +
+              ": " +
+              s.text,
+          );
+        return cues.join("\n\n") + "\n";
+      }
+
+      // Backslash-escape characters that Markdown would otherwise treat as formatting
+      function escapeMarkdown(text) {
+        let out = text;
+        for (const ch of ["\\", "*", "_", "`", "[", "]", "<", ">"]) out = out.split(ch).join("\\" + ch);
+        // A paragraph that starts like a heading, list item or quote would change meaning
+        if (out.startsWith("#") || out.startsWith("-") || out.startsWith("+")) out = "\\" + out;
+        return out.replace(/^(\d+)([.)])/, "$1\\$2");
+      }
+
+      // Markdown transcript: a heading, then a bold speaker name and time above each turn
+      function buildMarkdown() {
+        const turns = segments.filter((s) => s.text);
+        const speakers = new Set(turns.map((s) => s.speaker)).size;
+        const lines = ["# Transcript: " + escapeMarkdown(sourceName), "", speakers + (speakers === 1 ? " speaker" : " speakers") + ", " + turns.length + (turns.length === 1 ? " turn" : " turns"), ""];
+        for (const s of turns) {
+          lines.push("**Speaker " + (s.speaker + 1) + "** (" + formatTime(s.start) + ")", "", escapeMarkdown(s.text), "");
+        }
+        return lines.join("\n");
+      }
+
+      function buildJson() {
+        return JSON.stringify(
+          {
+            file: sourceName,
+            duration_seconds: +(audio16k.length / 16000).toFixed(3),
+            similarity_threshold: lastThreshold,
+            speaker_count: new Set(segments.map((s) => s.speaker)).size,
+            segments: segments.map((s) => ({
+              speaker: "Speaker " + (s.speaker + 1),
+              start: +s.start.toFixed(3),
+              end: +s.end.toFixed(3),
+              text: s.text || "",
+            })),
+          },
+          null,
+          2,
+        );
+      }
+
+      function downloadFile(content, filename, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function exportAs(kind) {
+        if (!audio16k || segments.length === 0) return;
+        const base = exportBaseName();
+        if (kind === "txt") downloadFile(buildTxt(), base + "-transcript.txt", "text/plain");
+        else if (kind === "md") downloadFile(buildMarkdown(), base + "-transcript.md", "text/markdown");
+        else if (kind === "srt") downloadFile(buildSrt(), base + ".srt", "application/x-subrip");
+        else if (kind === "vtt") downloadFile(buildVtt(), base + ".vtt", "text/vtt");
+        else if (kind === "rttm") downloadFile(buildRttm(), base + ".rttm", "text/plain");
+        else if (kind === "csv") downloadFile(buildCsv(), base + "-speakers.csv", "text/csv");
+        else downloadFile(buildJson(), base + "-speakers.json", "application/json");
+      }
+
+      document.getElementById("export-txt").addEventListener("click", () => exportAs("txt"));
+      document.getElementById("export-md").addEventListener("click", () => exportAs("md"));
+      document.getElementById("export-srt").addEventListener("click", () => exportAs("srt"));
+      document.getElementById("export-vtt").addEventListener("click", () => exportAs("vtt"));
+      document.getElementById("export-rttm").addEventListener("click", () => exportAs("rttm"));
+      document.getElementById("export-csv").addEventListener("click", () => exportAs("csv"));
+      document.getElementById("export-json").addEventListener("click", () => exportAs("json"));
+
+      function renderSegments() {
+        results.textContent = "";
+        activeRow = -1;
+        document.getElementById("export-bar").hidden = segments.length === 0;
+        if (segments.length === 0) {
+          const p = document.createElement("p");
+          p.textContent = "No speech detected.";
+          results.appendChild(p);
+          renderLegend();
+          drawWaveform();
+          return;
+        }
+        const table = document.createElement("table");
+        table.classList.add("results-table");
+        const header = document.createElement("tr");
+        const columns = ["Speaker", "Start", "End", "Duration", "Text"];
+        for (const name of columns) {
+          const th = document.createElement("th");
+          th.textContent = name;
+          header.appendChild(th);
+        }
+        table.appendChild(header);
+        for (const [index, seg] of segments.entries()) {
+          const row = document.createElement("tr");
+          row.className = "turn-row";
+          row.addEventListener("click", () => seekTo(segments[index].start));
+          // Speaker cell: swatch span + text node, built without innerHTML
+          const speakerTd = document.createElement("td");
+          const swatch = document.createElement("span");
+          swatch.classList.add("swatch");
+          swatch.style.background = speakerColour(seg.speaker);
+          speakerTd.appendChild(swatch);
+          speakerTd.appendChild(document.createTextNode("Speaker " + (seg.speaker + 1)));
+          row.appendChild(speakerTd);
+          const startTd = document.createElement("td");
+          startTd.textContent = formatTime(seg.start);
+          row.appendChild(startTd);
+          const endTd = document.createElement("td");
+          endTd.textContent = formatTime(seg.end);
+          row.appendChild(endTd);
+          const durationTd = document.createElement("td");
+          durationTd.textContent = formatTime(seg.end - seg.start);
+          row.appendChild(durationTd);
+          const textTd = document.createElement("td");
+          textTd.className = "turn-text";
+          textTd.textContent = seg.text || "";
+          row.appendChild(textTd);
+          table.appendChild(row);
+        }
+        results.appendChild(table);
+        renderLegend();
+        drawWaveform();
+        updateExportButtons();
+      }
+
+      // Speaker legend: one swatch + label per distinct speaker
+      function renderLegend() {
+        const legend = document.getElementById("legend");
+        legend.textContent = "";
+        const speakers = new Set();
+        for (const seg of segments) {
+          if (seg.speaker !== undefined) speakers.add(seg.speaker);
+        }
+        for (const speaker of speakers) {
+          const item = document.createElement("span");
+          const swatch = document.createElement("span");
+          swatch.classList.add("swatch");
+          swatch.style.background = speakerColour(speaker);
+          item.appendChild(swatch);
+          item.appendChild(document.createTextNode("Speaker " + (speaker + 1)));
+          legend.appendChild(item);
+        }
+      }
+
+      detectBtn.addEventListener("click", async () => {
+        detectBtn.disabled = true;
+        clearError();
+        try {
+          lastThreshold = parseFloat(thresholdInput.value) || 0.5;
+          await runDiarisation(lastThreshold, parseInt(document.getElementById("speaker-count").value, 10) || 0);
+          renderSegments();
+          const summary = "Found " + segments.length + " turns from " + new Set(segments.map((s) => s.speaker)).size + " speakers";
+          showStatus(summary);
+          if (document.getElementById("transcribe-check").checked && segments.length > 0) {
+            try {
+              await transcribeSegments(document.getElementById("asr-model").value);
+              showStatus(summary + ", transcribed");
+            } catch (asrError) {
+              showError("Speech recognition failed (the speaker turns above are still valid): " + describeError(asrError));
+            }
+          }
+        } catch (error) {
+          showError(describeError(error));
+        }
+        detectBtn.disabled = false;
+      });
+
+      // Initialization: redraw waveform on window resize
+      window.addEventListener("resize", () => {
+        drawWaveform();
+        updatePlayhead();
+      });
+      drawWaveform(); // draw the empty-state placeholder once at startup
+    </script>
+  </body>
+</html>
